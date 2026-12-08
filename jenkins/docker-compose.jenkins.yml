@@ -1,0 +1,31 @@
+services:
+  jenkins:
+    build:
+      context: ..
+      dockerfile: jenkins/Dockerfile
+    container_name: databranch-jenkins
+    restart: unless-stopped
+    user: root
+    ports:
+      - "8081:8080"
+      - "50000:50000"
+    environment:
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false"
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-admin}
+      DOCKERHUB_USER: ${DOCKERHUB_USER:-}
+      LOGSTASH_URL: ${LOGSTASH_URL:-http://localhost:8080}
+      VAULT_ADDR: ${VAULT_ADDR:-http://localhost:8200}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./kubeconfig:/var/jenkins_home/.kube/config:ro
+    networks:
+      - minikube
+
+volumes:
+  jenkins_home:
+
+networks:
+  minikube:
+    external: true

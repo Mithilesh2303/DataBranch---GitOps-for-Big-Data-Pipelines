@@ -1,0 +1,10 @@
+workflow-aggregator:608.v67378e9d3db_1
+git:5.11.0
+github:1.48.0
+github-branch-source:1988.v87ea_66346560
+docker-workflow:653.v2f2c08eff0ec
+hashicorp-vault-plugin:384.vda_86ec66c537
+credentials-binding:728.v902a_273b_8947
+configuration-as-code:2156.v7733a_d4c8366
+job-dsl:3759.v91c1108cc4dd
+timestamper:1.32

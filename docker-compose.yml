@@ -1,0 +1,20 @@
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: services/dashboard/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+        IMAGE_TAG: ${IMAGE_TAG:-dev}
+        BUILT_AT: ${BUILT_AT:-dev}
+    ports:
+      - "8080:8080"
+    environment:
+      GIT_SHA: ${GIT_SHA:-dev}
+      IMAGE_TAG: ${IMAGE_TAG:-dev}
+      BUILT_AT: ${BUILT_AT:-dev}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

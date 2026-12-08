@@ -11,7 +11,7 @@ lint:
 	@$(RUFF) check .
 
 test:
-	@$(PYTEST) services
+	@PYTHONPATH=services $(PYTEST) services
 
 up:
 	@docker compose up -d

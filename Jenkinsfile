@@ -1,0 +1,103 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        GIT_SHA_FULL = "${env.GIT_COMMIT ?: 'dev'}"
+        IMAGE_TAG    = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'dev'}"
+        BUILT_AT     = "${new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC'))}"
+        PYTHONPATH   = "${WORKSPACE}/services"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Unit tests') {
+            steps {
+                sh '''
+                    python3 -m venv .venv-ci
+                    . .venv-ci/bin/activate
+                    pip install --quiet --upgrade pip
+                    pip install --quiet pytest ruff
+                    for req in services/*/requirements.txt; do
+                        pip install --quiet -r "$req"
+                    done
+                    ruff check .
+                    PYTHONPATH=services pytest services
+                '''
+            }
+        }
+
+        stage('Integration tests') {
+            when {
+                expression { fileExists('docker-compose.test.yml') && fileExists('tests/integration/test_pipeline.py') && sh(script: 'test -s docker-compose.test.yml', returnStatus: true) == 0 }
+            }
+            steps {
+                sh '''
+                    docker compose -f docker-compose.test.yml up -d --wait
+                    PYTHONPATH=services pytest tests/integration
+                '''
+            }
+            post {
+                always {
+                    sh 'docker compose -f docker-compose.test.yml down -v || true'
+                }
+            }
+        }
+
+        stage('Build images') {
+            steps {
+                sh '''
+                    for svc in producer ingest_worker etl dashboard; do
+                        docker build \
+                            -f "services/${svc}/Dockerfile" \
+                            --build-arg "GIT_SHA=${GIT_SHA_FULL}" \
+                            --build-arg "IMAGE_TAG=${IMAGE_TAG}" \
+                            --build-arg "BUILT_AT=${BUILT_AT}" \
+                            -t "${DOCKERHUB_USER}/databranch-${svc}:${IMAGE_TAG}" \
+                            -t "${DOCKERHUB_USER}/databranch-${svc}:latest" \
+                            .
+                    done
+                '''
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                script {
+                    def secrets = [[
+                        path: 'secret/databranch/dockerhub',
+                        engineVersion: 2,
+                        secretValues: [
+                            [envVar: 'DH_USER', vaultKey: 'username'],
+                            [envVar: 'DH_TOKEN', vaultKey: 'token']
+                        ]
+                    ]]
+                    withVault([vaultSecrets: secrets]) {
+                        sh '''
+                            echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
+                            for svc in producer ingest_worker etl dashboard; do
+                                docker push "${DOCKERHUB_USER}/databranch-${svc}:${IMAGE_TAG}"
+                                docker push "${DOCKERHUB_USER}/databranch-${svc}:latest"
+                            done
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'rm -rf .venv-ci || true'
+        }
+    }
+}

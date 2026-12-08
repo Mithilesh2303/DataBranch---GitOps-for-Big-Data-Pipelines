@@ -1,0 +1,66 @@
+jenkins:
+  systemMessage: "DataBranch CI/CD (configured via JCasC)"
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER:-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD:-admin}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "DOCKERHUB_USER"
+            value: "${DOCKERHUB_USER:-}"
+          - key: "LOGSTASH_URL"
+            value: "${LOGSTASH_URL:-http://localhost:8080}"
+          - key: "VAULT_ADDR"
+            value: "${VAULT_ADDR:-http://localhost:8200}"
+
+unclassified:
+  hashicorpVault:
+    configuration:
+      vaultUrl: "${VAULT_ADDR:-http://localhost:8200}"
+      vaultCredentialId: "vault-approle"
+      engineVersion: 2
+
+jobs:
+  - script: >
+      pipelineJob('databranch-main') {
+        description('DataBranch main branch CI/CD pipeline')
+        triggers {
+          githubPush()
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('https://github.com/Mithilesh2303/DataBranch---GitOps-for-Big-Data-Pipelines.git')
+                }
+                branches('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }
+
+  - script: >
+      multibranchPipelineJob('databranch-branches') {
+        description('DataBranch feature branch & PR pipeline with data branching gates')
+        branchSources {
+          github {
+            id('databranch-github')
+            repoOwner('Mithilesh2303')
+            repository('DataBranch---GitOps-for-Big-Data-Pipelines')
+          }
+        }
+        factory {
+          workflowBranchProjectFactory {
+            scriptPath('Jenkinsfile.branch')
+          }
+        }
+      }

@@ -5,4 +5,4 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [lint.isort]
-known-first-party = ["common"]
+known-first-party = ["common", "producer", "ingest_worker", "etl", "dashboard"]

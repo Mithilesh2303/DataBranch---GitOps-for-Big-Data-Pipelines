@@ -1,2 +1,21 @@
 DataBranch Build Specification for Coding Agent.md
 .DS_Store
+
+# Local secrets & environment
+.env
+ansible/secrets.local.yml
+jenkins/kubeconfig
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Datasets & generated reports
+data/
+*.parquet
+reports/

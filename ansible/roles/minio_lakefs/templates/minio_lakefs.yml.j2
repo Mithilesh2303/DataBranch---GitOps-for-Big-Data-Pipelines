@@ -1,0 +1,169 @@
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: minio-lakefs-credentials
+  namespace: "{{ namespace_platform }}"
+type: Opaque
+stringData:
+  MINIO_ROOT_USER: "{{ local_secrets.minio_access_key }}"
+  MINIO_ROOT_PASSWORD: "{{ local_secrets.minio_secret_key }}"
+  LAKEFS_BLOCKSTORE_S3_CREDENTIALS_ACCESS_KEY_ID: "{{ local_secrets.minio_access_key }}"
+  LAKEFS_BLOCKSTORE_S3_CREDENTIALS_SECRET_ACCESS_KEY: "{{ local_secrets.minio_secret_key }}"
+  LAKEFS_INSTALLATION_ACCESS_KEY_ID: "{{ local_secrets.lakefs_access_key }}"
+  LAKEFS_INSTALLATION_SECRET_ACCESS_KEY: "{{ local_secrets.lakefs_secret_key }}"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: "{{ namespace_platform }}"
+spec:
+  ports:
+    - port: 9000
+      targetPort: 9000
+      name: s3
+    - port: 9001
+      targetPort: 9001
+      name: console
+  selector:
+    app: minio
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio
+  namespace: "{{ namespace_platform }}"
+spec:
+  serviceName: minio
+  replicas: 1
+  selector:
+    matchLabels:
+      app: minio
+  template:
+    metadata:
+      labels:
+        app: minio
+    spec:
+      containers:
+        - name: minio
+          image: "{{ minio_image }}"
+          args: ["server", "/data", "--console-address", ":9001"]
+          ports:
+            - containerPort: 9000
+            - containerPort: 9001
+          envFrom:
+            - secretRef:
+                name: minio-lakefs-credentials
+          readinessProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: 9000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "{{ resources.minio.requests.cpu }}"
+              memory: "{{ resources.minio.requests.memory }}"
+            limits:
+              cpu: "{{ resources.minio.limits.cpu }}"
+              memory: "{{ resources.minio.limits.memory }}"
+          volumeMounts:
+            - name: minio-data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: minio-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lakefs-kv
+  namespace: "{{ namespace_platform }}"
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lakefs
+  namespace: "{{ namespace_platform }}"
+spec:
+  ports:
+    - port: 8000
+      targetPort: 8000
+      name: http
+  selector:
+    app: lakefs
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lakefs
+  namespace: "{{ namespace_platform }}"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lakefs
+  template:
+    metadata:
+      labels:
+        app: lakefs
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: lakefs
+          image: "{{ lakefs_image }}"
+          args: ["run"]
+          ports:
+            - containerPort: 8000
+          env:
+            - name: LAKEFS_DATABASE_TYPE
+              value: "local"
+            - name: LAKEFS_DATABASE_LOCAL_PATH
+              value: "/home/lakefs/lakefs_kv"
+            - name: LAKEFS_BLOCKSTORE_TYPE
+              value: "s3"
+            - name: LAKEFS_BLOCKSTORE_S3_ENDPOINT
+              value: "http://minio.{{ namespace_platform }}.svc.cluster.local:9000"
+            - name: LAKEFS_BLOCKSTORE_S3_FORCE_PATH_STYLE
+              value: "true"
+            - name: LAKEFS_BLOCKSTORE_S3_DISCOVER_BUCKET_REGION
+              value: "false"
+            - name: LAKEFS_AUTH_ENCRYPT_SECRET_KEY
+              value: "{{ lakefs_auth_encrypt_secret }}"
+            - name: LAKEFS_INSTALLATION_USER_NAME
+              value: "admin"
+          envFrom:
+            - secretRef:
+                name: minio-lakefs-credentials
+          readinessProbe:
+            httpGet:
+              path: /api/v1/healthcheck
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "{{ resources.lakefs.requests.cpu }}"
+              memory: "{{ resources.lakefs.requests.memory }}"
+            limits:
+              cpu: "{{ resources.lakefs.limits.cpu }}"
+              memory: "{{ resources.lakefs.limits.memory }}"
+          volumeMounts:
+            - name: lakefs-kv
+              mountPath: /home/lakefs/lakefs_kv
+      volumes:
+        - name: lakefs-kv
+          persistentVolumeClaim:
+            claimName: lakefs-kv

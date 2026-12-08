@@ -1,0 +1,88 @@
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: databranch-secrets
+  namespace: "{{ namespace_app }}"
+type: Opaque
+stringData:
+  MINIO_ACCESS_KEY: "{{ app_minio_secret.access_key }}"
+  MINIO_SECRET_KEY: "{{ app_minio_secret.secret_key }}"
+  LAKEFS_ACCESS_KEY: "{{ app_lakefs_secret.access_key }}"
+  LAKEFS_SECRET_KEY: "{{ app_lakefs_secret.secret_key }}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard
+  namespace: "{{ namespace_app }}"
+  labels:
+    app: dashboard
+spec:
+  replicas: {{ dashboard_replicas | int }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: dashboard
+  template:
+    metadata:
+      labels:
+        app: dashboard
+    spec:
+      containers:
+        - name: dashboard
+          image: "{{ dockerhub_user }}/databranch-dashboard:{{ image_tag }}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: {{ dashboard_port | int }}
+              name: http
+          env:
+            - name: S3_ENDPOINT
+              value: "http://minio.{{ namespace_platform }}.svc.cluster.local:9000"
+            - name: LAKEFS_ENDPOINT
+              value: "http://lakefs.{{ namespace_platform }}.svc.cluster.local:8000"
+            - name: LAKEFS_REPO
+              value: "{{ lakefs_repo }}"
+          envFrom:
+            - secretRef:
+                name: databranch-secrets
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ dashboard_port | int }}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ dashboard_port | int }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "{{ resources.dashboard.requests.cpu }}"
+              memory: "{{ resources.dashboard.requests.memory }}"
+            limits:
+              cpu: "{{ resources.dashboard.limits.cpu }}"
+              memory: "{{ resources.dashboard.limits.memory }}"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard
+  namespace: "{{ namespace_app }}"
+  labels:
+    app: dashboard
+spec:
+  type: NodePort
+  selector:
+    app: dashboard
+  ports:
+    - port: 8080
+      targetPort: {{ dashboard_port | int }}
+      nodePort: {{ dashboard_nodeport | int }}
+      name: http

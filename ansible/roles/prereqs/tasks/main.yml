@@ -1,0 +1,39 @@
+---
+- name: Ensure required namespaces exist
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item }}"
+  loop:
+    - "{{ namespace_platform }}"
+    - "{{ namespace_app }}"
+    - "{{ namespace_preview }}"
+
+- name: Apply ResourceQuota and LimitRange to app and preview namespaces
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'quota.yml.j2') | from_yaml_all | list }}"
+  vars:
+    target_namespace: "{{ item }}"
+  loop:
+    - "{{ namespace_app }}"
+    - "{{ namespace_preview }}"
+
+- name: Query StorageClasses
+  kubernetes.core.k8s_info:
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+  register: prereqs_storageclasses
+
+- name: Assert a default StorageClass exists
+  ansible.builtin.assert:
+    that:
+      - prereqs_storageclasses.resources | length > 0
+      - >-
+        (prereqs_storageclasses.resources
+         | map(attribute='metadata.annotations', default={})
+         | list | to_json) is search('"storageclass.kubernetes.io/is-default-class":\\s*"true"')
+    fail_msg: "No default StorageClass found. Run: minikube addons enable default-storageclass"

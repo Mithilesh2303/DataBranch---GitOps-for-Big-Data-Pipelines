@@ -17,6 +17,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
+                sh 'scripts/emit_event.sh pipeline_started running'
             }
         }
 
@@ -93,11 +94,31 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy') {
+            steps {
+                sh '''
+                    ansible-playbook -i ansible/inventory/hosts.yml ansible/deploy.yml \
+                        -e "image_tag=${IMAGE_TAG}" \
+                        -e "dockerhub_user=${DOCKERHUB_USER}"
+                    scripts/emit_event.sh deploy_done success "image_tag=${IMAGE_TAG}"
+                '''
+            }
+        }
+
+        stage('Smoke test') {
+            steps {
+                sh 'scripts/smoke_test.sh "${IMAGE_TAG}"'
+            }
+        }
     }
 
     post {
         always {
-            sh 'rm -rf .venv-ci || true'
+            sh '''
+                scripts/emit_event.sh pipeline_finished "${currentBuild.currentResult}" "duration_ms=${currentBuild.duration}"
+                rm -rf .venv-ci || true
+            '''
         }
     }
 }

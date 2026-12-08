@@ -1,0 +1,28 @@
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: databranch-quota
+  namespace: "{{ target_namespace }}"
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 4Gi
+    limits.cpu: "6"
+    limits.memory: 6Gi
+    pods: "20"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: databranch-limits
+  namespace: "{{ target_namespace }}"
+spec:
+  limits:
+    - default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+      type: Container

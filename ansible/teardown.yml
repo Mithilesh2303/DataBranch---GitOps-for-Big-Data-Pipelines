@@ -1,0 +1,15 @@
+---
+- name: Teardown DataBranch namespaces and PVCs
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Delete DataBranch namespaces
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: Namespace
+        name: "{{ item }}"
+      loop:
+        - "{{ namespace_preview }}"
+        - "{{ namespace_app }}"
+        - "{{ namespace_platform }}"

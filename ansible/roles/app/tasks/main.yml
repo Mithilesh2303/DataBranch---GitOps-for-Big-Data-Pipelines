@@ -1,0 +1,35 @@
+---
+- name: Fetch MinIO and lakeFS credentials from Vault
+  ansible.builtin.set_fact:
+    app_minio_secret: >-
+      {{ lookup('community.hashi_vault.hashi_vault',
+         'secret=secret/data/databranch/minio',
+         url=vault_addr,
+         auth_method='token',
+         token=vault_dev_root_token) }}
+    app_lakefs_secret: >-
+      {{ lookup('community.hashi_vault.hashi_vault',
+         'secret=secret/data/databranch/lakefs',
+         url=vault_addr,
+         auth_method='token',
+         token=vault_dev_root_token) }}
+  no_log: true
+
+- name: Deploy dashboard Deployment, Service, and Secrets
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'dashboard.yml.j2') | from_yaml_all | list }}"
+
+- name: Wait for dashboard rollout to complete
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: dashboard
+    namespace: "{{ namespace_app }}"
+  register: app_dashboard_deploy
+  until:
+    - app_dashboard_deploy.resources | length > 0
+    - (app_dashboard_deploy.resources[0].status.updatedReplicas | default(0)) >= (dashboard_replicas | int)
+    - (app_dashboard_deploy.resources[0].status.availableReplicas | default(0)) >= (dashboard_replicas | int)
+  retries: 36
+  delay: 5

@@ -14,3 +14,11 @@ This file records every non-obvious choice, pinned version rationale, and any fa
 - **Pinned Jenkins plugins** (verified via `updates.jenkins.io` for Jenkins `2.528.2-lts-jdk17`): `workflow-aggregator:608.v67378e9d3db_1`, `git:5.11.0`, `github:1.48.0`, `github-branch-source:1917.v9ee8a_39b_3d0d`, `docker-workflow:647.vf474049b_b_303`, `hashicorp-vault-plugin:384.vda_86ec66c537`, `credentials-binding:728.v902a_273b_8947`, `configuration-as-code:2036.v0b_c2de701dcb_`, `job-dsl:3759.v91c1108cc4dd`, `timestamper:1.30`.
 - **Jenkins host port**: Mapped `8081:8080` in `jenkins/docker-compose.jenkins.yml` so Jenkins does not collide with the local dashboard on port `8080`.
 - **Jenkins network**: `jenkins/docker-compose.jenkins.yml` attaches to external network `minikube` per spec; `minikube start` must be run before bringing up Jenkins on the `minikube` network.
+
+## M2: Deployment and Observability
+
+- **MinIO image fallback**: Official `minio/minio` on Docker Hub (404) and `quay.io/minio/minio` (401) are no longer publicly distributed. Used Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` (verified via `docker manifest inspect`, amd64/arm64 multi-arch).
+- **Pinned platform images** (verified via `docker manifest inspect`): `hashicorp/vault:1.18.3`, `apache/kafka:3.9.0`, `treeverse/lakefs:1.49.0`, Elastic stack `8.17.3` (`elasticsearch`, `logstash`, `kibana`, `filebeat`).
+- **Pinned Ansible collections**: `kubernetes.core: 6.6.0`, `community.hashi_vault: 7.1.0`.
+- **Single-laptop memory tuning**: Set Elasticsearch `ES_JAVA_OPTS=-Xms512m -Xmx512m` (1Gi memory limit) so the full platform + ELK stack fits inside Docker Desktop's ~7.8 GB memory limit.
+- **Vault access in Ansible**: `vault` role uses `kubernetes.core.k8s_exec` inside the cluster (independent of macOS NodePort routing), while `app` role uses `community.hashi_vault.hashi_vault` lookup against `VAULT_ADDR` (defaulting to `http://127.0.0.1:8200` for port-forward or Minikube NodePort `30820` inside Jenkins).

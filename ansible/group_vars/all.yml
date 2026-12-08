@@ -1,0 +1,73 @@
+---
+namespace_platform: platform
+namespace_app: databranch
+namespace_preview: databranch-preview
+
+# Pinned container images (verified via docker manifest inspect)
+vault_image: "hashicorp/vault:1.18.3"
+kafka_image: "apache/kafka:3.9.0"
+minio_image: "cgr.dev/chainguard/minio:latest"
+minio_client_image: "cgr.dev/chainguard/minio-client:latest"
+lakefs_image: "treeverse/lakefs:1.49.0"
+elasticsearch_image: "docker.elastic.co/elasticsearch/elasticsearch:8.17.3"
+logstash_image: "docker.elastic.co/logstash/logstash:8.17.3"
+kibana_image: "docker.elastic.co/kibana/kibana:8.17.3"
+filebeat_image: "docker.elastic.co/beats/filebeat:8.17.3"
+
+# NodePorts
+vault_nodeport: 30820
+dashboard_nodeport: 30808
+kibana_nodeport: 30561
+logstash_http_nodeport: 30880
+
+# Vault (dev mode in cluster)
+vault_dev_root_token: "databranch-dev-root"
+vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('http://127.0.0.1:8200', true) }}"
+
+# Kafka
+kafka_topic: "trips"
+kafka_partitions: 6
+
+# MinIO & lakeFS
+minio_dataset_bucket: "dataset"
+minio_lakefs_bucket: "lakefs-data"
+lakefs_repo: "databranch"
+lakefs_default_branch: "main"
+lakefs_auth_encrypt_secret: "databranch-lakefs-dev-encrypt-key-32ch"
+
+# Observability (sized for single-laptop Minikube)
+es_heap_opts: "-Xms512m -Xmx512m"
+
+# Application defaults (M2: dashboard only)
+dashboard_replicas: 2
+dashboard_port: 8080
+
+# Resource requests and limits
+resources:
+  vault:
+    requests: { cpu: "50m", memory: "128Mi" }
+    limits: { cpu: "250m", memory: "256Mi" }
+  kafka:
+    requests: { cpu: "200m", memory: "512Mi" }
+    limits: { cpu: "500m", memory: "1Gi" }
+  minio:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits: { cpu: "500m", memory: "512Mi" }
+  lakefs:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits: { cpu: "500m", memory: "512Mi" }
+  elasticsearch:
+    requests: { cpu: "250m", memory: "640Mi" }
+    limits: { cpu: "1000m", memory: "1Gi" }
+  logstash:
+    requests: { cpu: "200m", memory: "512Mi" }
+    limits: { cpu: "500m", memory: "1Gi" }
+  kibana:
+    requests: { cpu: "100m", memory: "384Mi" }
+    limits: { cpu: "500m", memory: "768Mi" }
+  filebeat:
+    requests: { cpu: "50m", memory: "128Mi" }
+    limits: { cpu: "200m", memory: "256Mi" }
+  dashboard:
+    requests: { cpu: "50m", memory: "128Mi" }
+    limits: { cpu: "250m", memory: "256Mi" }

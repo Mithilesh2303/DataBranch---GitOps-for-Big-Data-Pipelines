@@ -1,0 +1,15 @@
+---
+- name: Deploy DataBranch application workloads
+  hosts: localhost
+  gather_facts: false
+  pre_tasks:
+    - name: Validate required deploy variables
+      ansible.builtin.assert:
+        that:
+          - image_tag is defined
+          - (image_tag | string | length) > 0
+          - dockerhub_user is defined
+          - (dockerhub_user | string | length) > 0
+        fail_msg: "Both -e image_tag=<sha> and -e dockerhub_user=<user> are required."
+  roles:
+    - app

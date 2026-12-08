@@ -1,0 +1,132 @@
+---
+- name: Load local secrets for MinIO and lakeFS
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/secrets.local.yml"
+    name: local_secrets
+  no_log: true
+
+- name: Deploy MinIO and lakeFS resources
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'minio_lakefs.yml.j2') | from_yaml_all | list }}"
+
+- name: Wait for MinIO StatefulSet to be ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: minio
+    namespace: "{{ namespace_platform }}"
+  register: minio_lakefs_minio_sts
+  until:
+    - minio_lakefs_minio_sts.resources | length > 0
+    - (minio_lakefs_minio_sts.resources[0].status.readyReplicas | default(0)) >= 1
+  retries: 36
+  delay: 5
+
+- name: Create MinIO buckets via init Job
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: minio-bucket-init
+        namespace: "{{ namespace_platform }}"
+      spec:
+        ttlSecondsAfterFinished: 120
+        template:
+          spec:
+            restartPolicy: OnFailure
+            containers:
+              - name: mc
+                image: "{{ minio_client_image }}"
+                args:
+                  - mb
+                  - --ignore-existing
+                  - "local/{{ minio_dataset_bucket }}"
+                  - "local/{{ minio_lakefs_bucket }}"
+                env:
+                  - name: MC_HOST_local
+                    value: >-
+                      http://$(MINIO_ROOT_USER):$(MINIO_ROOT_PASSWORD)@minio.{{ namespace_platform }}.svc.cluster.local:9000
+                envFrom:
+                  - secretRef:
+                      name: minio-lakefs-credentials
+
+- name: Wait for MinIO bucket-init Job to complete
+  kubernetes.core.k8s_info:
+    api_version: batch/v1
+    kind: Job
+    name: minio-bucket-init
+    namespace: "{{ namespace_platform }}"
+  register: minio_lakefs_bucket_job
+  until:
+    - minio_lakefs_bucket_job.resources | length > 0
+    - (minio_lakefs_bucket_job.resources[0].status.succeeded | default(0)) >= 1
+  retries: 24
+  delay: 5
+
+- name: Wait for lakeFS Deployment to be available
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: lakefs
+    namespace: "{{ namespace_platform }}"
+  register: minio_lakefs_deploy
+  until:
+    - minio_lakefs_deploy.resources | length > 0
+    - (minio_lakefs_deploy.resources[0].status.availableReplicas | default(0)) >= 1
+  retries: 36
+  delay: 5
+
+- name: Create lakeFS repository via init Job
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: lakefs-repo-init
+        namespace: "{{ namespace_platform }}"
+      spec:
+        ttlSecondsAfterFinished: 120
+        template:
+          spec:
+            restartPolicy: OnFailure
+            containers:
+              - name: lakectl
+                image: "{{ lakefs_image }}"
+                command:
+                  - sh
+                  - -c
+                  - >-
+                    lakectl repo list | grep -q "^{{ lakefs_repo }}\b" ||
+                    lakectl repo create lakefs://{{ lakefs_repo }}
+                    s3://{{ minio_lakefs_bucket }}/{{ lakefs_repo }}
+                    --default-branch {{ lakefs_default_branch }}
+                env:
+                  - name: LAKECTL_SERVER_ENDPOINT_URL
+                    value: "http://lakefs.{{ namespace_platform }}.svc.cluster.local:8000"
+                  - name: LAKECTL_CREDENTIALS_ACCESS_KEY_ID
+                    valueFrom:
+                      secretKeyRef:
+                        name: minio-lakefs-credentials
+                        key: LAKEFS_INSTALLATION_ACCESS_KEY_ID
+                  - name: LAKECTL_CREDENTIALS_SECRET_ACCESS_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: minio-lakefs-credentials
+                        key: LAKEFS_INSTALLATION_SECRET_ACCESS_KEY
+
+- name: Wait for lakeFS repo-init Job to complete
+  kubernetes.core.k8s_info:
+    api_version: batch/v1
+    kind: Job
+    name: lakefs-repo-init
+    namespace: "{{ namespace_platform }}"
+  register: minio_lakefs_repo_job
+  until:
+    - minio_lakefs_repo_job.resources | length > 0
+    - (minio_lakefs_repo_job.resources[0].status.succeeded | default(0)) >= 1
+  retries: 24
+  delay: 5

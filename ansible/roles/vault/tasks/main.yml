@@ -1,0 +1,86 @@
+---
+- name: Load local secrets file
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/secrets.local.yml"
+    name: vault_local_secrets
+  no_log: true
+
+- name: Deploy Vault in dev mode
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'vault.yml.j2') | from_yaml_all | list }}"
+
+- name: Wait for Vault Deployment to be available
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: vault
+    namespace: "{{ namespace_platform }}"
+  register: vault_deploy
+  until:
+    - vault_deploy.resources | length > 0
+    - (vault_deploy.resources[0].status.availableReplicas | default(0)) >= 1
+  retries: 30
+  delay: 5
+
+- name: Get Vault pod name
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Pod
+    namespace: "{{ namespace_platform }}"
+    label_selectors:
+      - app=vault
+  register: vault_pods
+
+- name: Ensure KV v2 engine is enabled at secret/
+  kubernetes.core.k8s_exec:
+    namespace: "{{ namespace_platform }}"
+    pod: "{{ vault_pods.resources[0].metadata.name }}"
+    command: |
+      sh -c '
+      export VAULT_TOKEN={{ vault_dev_root_token }}
+      vault secrets list -format=json | grep -q "\"secret/\"" || vault secrets enable -path=secret -version=2 kv
+      '
+  register: vault_kv_result
+  changed_when: false
+
+- name: Write least-privilege Vault policies
+  kubernetes.core.k8s_exec:
+    namespace: "{{ namespace_platform }}"
+    pod: "{{ vault_pods.resources[0].metadata.name }}"
+    command: |
+      sh -c '
+      export VAULT_TOKEN={{ vault_dev_root_token }}
+      printf "path \"secret/data/databranch/dockerhub\" { capabilities = [\"read\"] }\n" | vault policy write jenkins-ci -
+      {
+        printf "path \"secret/data/databranch/minio\" { capabilities = [\"read\"] }\n"
+        printf "path \"secret/data/databranch/lakefs\" { capabilities = [\"read\"] }\n"
+      } | vault policy write databranch-app -
+      '
+  changed_when: false
+
+- name: Enable AppRole auth and configure Jenkins role
+  kubernetes.core.k8s_exec:
+    namespace: "{{ namespace_platform }}"
+    pod: "{{ vault_pods.resources[0].metadata.name }}"
+    command: |
+      sh -c '
+      export VAULT_TOKEN={{ vault_dev_root_token }}
+      vault auth list -format=json | grep -q "\"approle/\"" || vault auth enable approle
+      vault write auth/approle/role/jenkins token_policies="jenkins-ci" token_ttl=1h token_max_ttl=4h
+      '
+  changed_when: false
+
+- name: Seed Docker Hub, MinIO, and lakeFS secrets in Vault
+  kubernetes.core.k8s_exec:
+    namespace: "{{ namespace_platform }}"
+    pod: "{{ vault_pods.resources[0].metadata.name }}"
+    command: |
+      sh -c '
+      export VAULT_TOKEN={{ vault_dev_root_token }}
+      vault kv put secret/databranch/dockerhub username="{{ vault_local_secrets.dockerhub_user }}" token="{{ vault_local_secrets.dockerhub_token }}"
+      vault kv put secret/databranch/minio access_key="{{ vault_local_secrets.minio_access_key }}" secret_key="{{ vault_local_secrets.minio_secret_key }}"
+      vault kv put secret/databranch/lakefs access_key="{{ vault_local_secrets.lakefs_access_key }}" secret_key="{{ vault_local_secrets.lakefs_secret_key }}"
+      '
+  no_log: true
+  changed_when: false

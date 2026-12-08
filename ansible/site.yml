@@ -1,0 +1,10 @@
+---
+- name: Bootstrap DataBranch platform on Minikube
+  hosts: localhost
+  gather_facts: true
+  roles:
+    - prereqs
+    - vault
+    - kafka
+    - minio_lakefs
+    - elk

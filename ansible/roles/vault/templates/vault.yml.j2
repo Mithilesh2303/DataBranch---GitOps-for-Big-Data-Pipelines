@@ -1,0 +1,62 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault
+  namespace: "{{ namespace_platform }}"
+  labels:
+    app: vault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault
+  template:
+    metadata:
+      labels:
+        app: vault
+    spec:
+      containers:
+        - name: vault
+          image: "{{ vault_image }}"
+          args:
+            - "server"
+            - "-dev"
+            - "-dev-root-token-id={{ vault_dev_root_token }}"
+            - "-dev-listen-address=0.0.0.0:8200"
+          ports:
+            - containerPort: 8200
+              name: http
+          env:
+            - name: VAULT_ADDR
+              value: "http://127.0.0.1:8200"
+          readinessProbe:
+            httpGet:
+              path: /v1/sys/health?standbyok=true
+              port: 8200
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "{{ resources.vault.requests.cpu }}"
+              memory: "{{ resources.vault.requests.memory }}"
+            limits:
+              cpu: "{{ resources.vault.limits.cpu }}"
+              memory: "{{ resources.vault.limits.memory }}"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault
+  namespace: "{{ namespace_platform }}"
+  labels:
+    app: vault
+spec:
+  type: NodePort
+  selector:
+    app: vault
+  ports:
+    - port: 8200
+      targetPort: 8200
+      nodePort: {{ vault_nodeport | int }}
+      name: http

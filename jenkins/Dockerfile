@@ -24,6 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash \
     && pip3 install --break-system-packages --no-cache-dir \
        ansible==11.3.0 \
+       hvac==2.4.0 \
+       kubernetes==37.0.3 \
        ruff==0.17.6 \
        pytest==9.2.0 \
     && rm -rf /var/lib/apt/lists/*

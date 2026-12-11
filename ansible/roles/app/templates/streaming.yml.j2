@@ -1,0 +1,182 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: producer-config
+  namespace: "{{ namespace_app }}"
+data:
+  rate: "{{ producer_rate_per_sec | string }}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: producer
+  namespace: "{{ namespace_app }}"
+  labels:
+    app: producer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: producer
+  template:
+    metadata:
+      labels:
+        app: producer
+    spec:
+      containers:
+        - name: producer
+          image: "{{ dockerhub_user }}/databranch-producer:{{ image_tag }}"
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: KAFKA_BOOTSTRAP
+              value: "kafka.{{ namespace_platform }}.svc.cluster.local:9092"
+            - name: KAFKA_TOPIC
+              value: "{{ kafka_topic }}"
+            - name: S3_ENDPOINT
+              value: "http://minio.{{ namespace_platform }}.svc.cluster.local:9000"
+            - name: DATASET_BUCKET
+              value: "{{ minio_dataset_bucket }}"
+            - name: RATE_PER_SEC
+              value: "{{ producer_rate_per_sec | string }}"
+            - name: LOOP
+              value: "{{ producer_loop }}"
+            - name: RATE_FILE
+              value: "/config/rate"
+          envFrom:
+            - secretRef:
+                name: databranch-secrets
+          volumeMounts:
+            - name: rate-config
+              mountPath: /config
+              readOnly: true
+          resources:
+            requests:
+              cpu: "{{ resources.producer.requests.cpu }}"
+              memory: "{{ resources.producer.requests.memory }}"
+            limits:
+              cpu: "{{ resources.producer.limits.cpu }}"
+              memory: "{{ resources.producer.limits.memory }}"
+      volumes:
+        - name: rate-config
+          configMap:
+            name: producer-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest-worker
+  namespace: "{{ namespace_app }}"
+  labels:
+    app: ingest-worker
+spec:
+  replicas: {{ keda_min_replicas | int }}
+  selector:
+    matchLabels:
+      app: ingest-worker
+  template:
+    metadata:
+      labels:
+        app: ingest-worker
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: ingest-worker
+          image: "{{ dockerhub_user }}/databranch-ingest_worker:{{ image_tag }}"
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: KAFKA_BOOTSTRAP
+              value: "kafka.{{ namespace_platform }}.svc.cluster.local:9092"
+            - name: KAFKA_TOPIC
+              value: "{{ kafka_topic }}"
+            - name: KAFKA_GROUP
+              value: "{{ kafka_group }}"
+            - name: LAKEFS_ENDPOINT
+              value: "http://lakefs.{{ namespace_platform }}.svc.cluster.local:8000"
+            - name: LAKEFS_REPO
+              value: "{{ lakefs_repo }}"
+            - name: FLUSH_SECONDS
+              value: "{{ ingest_flush_seconds | string }}"
+            - name: FLUSH_ROWS
+              value: "{{ ingest_flush_rows | string }}"
+          envFrom:
+            - secretRef:
+                name: databranch-secrets
+          resources:
+            requests:
+              cpu: "{{ resources.ingest_worker.requests.cpu }}"
+              memory: "{{ resources.ingest_worker.requests.memory }}"
+            limits:
+              cpu: "{{ resources.ingest_worker.limits.cpu }}"
+              memory: "{{ resources.ingest_worker.limits.memory }}"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: ingest-worker-scaler
+  namespace: "{{ namespace_app }}"
+spec:
+  scaleTargetRef:
+    name: ingest-worker
+  pollingInterval: {{ keda_polling_interval | int }}
+  cooldownPeriod: {{ keda_cooldown_period | int }}
+  minReplicaCount: {{ keda_min_replicas | int }}
+  maxReplicaCount: {{ keda_max_replicas | int }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: {{ keda_scale_down_stabilization | int }}
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: "kafka.{{ namespace_platform }}.svc.cluster.local:9092"
+        consumerGroup: "{{ kafka_group }}"
+        topic: "{{ kafka_topic }}"
+        lagThreshold: "{{ keda_lag_threshold }}"
+        offsetResetPolicy: "earliest"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: etl-periodic
+  namespace: "{{ namespace_app }}"
+  labels:
+    app: etl
+spec:
+  schedule: "{{ etl_cron_schedule }}"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: etl
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: etl
+              image: "{{ dockerhub_user }}/databranch-etl:{{ image_tag }}"
+              imagePullPolicy: IfNotPresent
+              command:
+                - sh
+                - -c
+                - "python -m etl.src.run_etl --branch etl-cron-$(date -u +%Y%m%d%H%M%S) --merge-if-pass"
+              env:
+                - name: LAKEFS_ENDPOINT
+                  value: "http://lakefs.{{ namespace_platform }}.svc.cluster.local:8000"
+                - name: LAKEFS_REPO
+                  value: "{{ lakefs_repo }}"
+              envFrom:
+                - secretRef:
+                    name: databranch-secrets
+              resources:
+                requests:
+                  cpu: "{{ resources.etl.requests.cpu }}"
+                  memory: "{{ resources.etl.requests.memory }}"
+                limits:
+                  cpu: "{{ resources.etl.limits.cpu }}"
+                  memory: "{{ resources.etl.limits.memory }}"

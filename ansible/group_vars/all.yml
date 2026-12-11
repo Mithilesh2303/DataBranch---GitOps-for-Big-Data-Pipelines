@@ -2,6 +2,7 @@
 namespace_platform: platform
 namespace_app: databranch
 namespace_preview: databranch-preview
+keda_namespace: keda
 
 # Pinned container images (verified via docker manifest inspect)
 vault_image: "hashicorp/vault:1.18.3"
@@ -13,6 +14,9 @@ elasticsearch_image: "docker.elastic.co/elasticsearch/elasticsearch:8.17.3"
 logstash_image: "docker.elastic.co/logstash/logstash:8.17.3"
 kibana_image: "docker.elastic.co/kibana/kibana:8.17.3"
 filebeat_image: "docker.elastic.co/beats/filebeat:8.17.3"
+
+# Pinned Helm charts (verified via helm search repo)
+keda_chart_version: "2.21.1"
 
 # NodePorts
 vault_nodeport: 30820
@@ -27,6 +31,7 @@ vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('http://127.0.0.1:8200', t
 # Kafka
 kafka_topic: "trips"
 kafka_partitions: 6
+kafka_group: "ingest"
 
 # MinIO & lakeFS
 minio_dataset_bucket: "dataset"
@@ -38,9 +43,22 @@ lakefs_auth_encrypt_secret: "databranch-lakefs-dev-encrypt-key-32ch"
 # Observability (sized for single-laptop Minikube)
 es_heap_opts: "-Xms512m -Xmx512m"
 
-# Application defaults (M2: dashboard only)
+# Application defaults
 dashboard_replicas: 2
 dashboard_port: 8080
+producer_rate_per_sec: 200
+producer_loop: "true"
+ingest_flush_seconds: 30
+ingest_flush_rows: 50000
+etl_cron_schedule: "*/10 * * * *"
+
+# KEDA ScaledObject parameters
+keda_polling_interval: 10
+keda_cooldown_period: 30
+keda_scale_down_stabilization: 30
+keda_min_replicas: 1
+keda_max_replicas: 5
+keda_lag_threshold: "5000"
 
 # Resource requests and limits
 resources:
@@ -71,3 +89,12 @@ resources:
   dashboard:
     requests: { cpu: "50m", memory: "128Mi" }
     limits: { cpu: "250m", memory: "256Mi" }
+  producer:
+    requests: { cpu: "50m", memory: "128Mi" }
+    limits: { cpu: "300m", memory: "384Mi" }
+  ingest_worker:
+    requests: { cpu: "50m", memory: "128Mi" }
+    limits: { cpu: "300m", memory: "384Mi" }
+  etl:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits: { cpu: "500m", memory: "512Mi" }

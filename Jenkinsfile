@@ -45,13 +45,25 @@ pipeline {
             }
             steps {
                 sh '''
+                    . /var/jenkins_home/venv-ci/bin/activate
                     docker compose -f docker-compose.test.yml up -d --wait
+                    if [ -f /.dockerenv ] && docker inspect databranch-jenkins >/dev/null 2>&1; then
+                        docker network connect databranch_test databranch-jenkins || true
+                        export KAFKA_BOOTSTRAP=kafka:9092
+                        export S3_ENDPOINT=http://minio:9000
+                        export LAKEFS_ENDPOINT=http://lakefs:8000
+                    fi
                     PYTHONPATH=services pytest tests/integration
                 '''
             }
             post {
                 always {
-                    sh 'docker compose -f docker-compose.test.yml down -v || true'
+                    sh '''
+                        if [ -f /.dockerenv ] && docker inspect databranch-jenkins >/dev/null 2>&1; then
+                            docker network disconnect databranch_test databranch-jenkins || true
+                        fi
+                        docker compose -f docker-compose.test.yml down -v || true
+                    '''
                 }
             }
         }
@@ -113,10 +125,17 @@ pipeline {
                 sh 'scripts/smoke_test.sh "${IMAGE_TAG}"'
             }
         }
+
+        stage('Promote data') {
+            steps {
+                sh 'scripts/run_etl_job.sh "etl-run-${BUILD_NUMBER}" merge "${IMAGE_TAG}" databranch'
+            }
+        }
     }
 
     post {
         always {
+            archiveArtifacts artifacts: 'reports/*.json', allowEmptyArchive: true
             sh """
                 scripts/emit_event.sh pipeline_finished "${currentBuild.currentResult}" "duration_ms=${currentBuild.duration}"
             """

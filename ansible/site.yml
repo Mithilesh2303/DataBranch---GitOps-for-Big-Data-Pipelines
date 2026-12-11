@@ -7,4 +7,5 @@
     - vault
     - kafka
     - minio_lakefs
+    - keda
     - elk

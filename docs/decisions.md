@@ -22,3 +22,10 @@ This file records every non-obvious choice, pinned version rationale, and any fa
 - **Pinned Ansible collections**: `kubernetes.core: 6.6.0`, `community.hashi_vault: 7.1.0`.
 - **Single-laptop memory tuning**: Set Elasticsearch `ES_JAVA_OPTS=-Xms512m -Xmx512m` (1Gi memory limit) so the full platform + ELK stack fits inside Docker Desktop's ~7.8 GB memory limit.
 - **Vault access in Ansible**: `vault` role uses `kubernetes.core.k8s_exec` inside the cluster (independent of macOS NodePort routing), while `app` role uses `community.hashi_vault.hashi_vault` lookup against `VAULT_ADDR` (defaulting to `http://127.0.0.1:8200` for port-forward or Minikube NodePort `30820` inside Jenkins).
+
+## M3: Streaming and Scaling
+
+- **Pinned M3 Python packages** (verified via `pip index versions`): `confluent-kafka==2.16.2`, `boto3==1.44.23`, `lakefs==0.17.0`, `duckdb==2.0.1`, `pyyaml==6.0.4`.
+- **DuckDB 2.0.1 `httpfs` & Arrow API**: `INSTALL httpfs; LOAD httpfs;` runs in `etl/Dockerfile` and `dashboard/Dockerfile` after switching to `USER appuser` so the extension lives in `/home/appuser/.duckdb` with zero runtime downloads. DuckDB 2.0.1 uses `con.sql(...).to_arrow_table()` instead of removed `fetch_arrow_table()`.
+- **KEDA Helm chart**: Pinned `kedacore/keda` `2.21.1` (verified via `helm search repo` and `docker manifest inspect ghcr.io/kedacore/keda:2.21.1`) installed in namespace `keda`, with `advanced.horizontalPodAutoscalerConfig.behavior.scaleDown.stabilizationWindowSeconds: 30` on `ScaledObject` `ingest-worker-scaler` so scale-down verifies cleanly without a 5-minute HPA wait.
+- **Integration test network**: `docker-compose.test.yml` uses named network `databranch_test` and dual Kafka listeners (`kafka:9092` internal + `127.0.0.1:19092` external) so tests run identically from the host and from inside the `databranch-jenkins` container.

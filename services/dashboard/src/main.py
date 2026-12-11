@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -19,6 +19,7 @@ from dashboard.src.data import (
     get_hourly_trips,
     get_revenue_by_payment_type,
     get_trip_distance_bins,
+    is_ready,
 )
 
 # Single constant for page title and visible header (easy 1-line demo change).
@@ -70,10 +71,13 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/ready")
-def ready() -> dict[str, str]:
-    """Readiness probe endpoint (sample mode in M1)."""
-    return {"status": "ready", "mode": "sample"}
+@app.get("/ready", response_model=None)
+def ready() -> dict[str, str] | JSONResponse:
+    """Readiness probe endpoint (checks lakeFS when configured)."""
+    ok, mode = is_ready()
+    if not ok:
+        return JSONResponse(status_code=503, content={"status": "not_ready", "mode": mode})
+    return {"status": "ready", "mode": mode}
 
 
 @app.get("/version")

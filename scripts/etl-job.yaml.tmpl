@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${JOB_NAME}
+  namespace: ${NAMESPACE}
+  labels:
+    app: etl
+    branch: ${SAFE_BRANCH}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: etl
+        branch: ${SAFE_BRANCH}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: etl
+          image: ${ETL_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - >-
+              python -m etl.src.run_etl
+              --branch "${BRANCH_NAME}"
+              ${MERGE_FLAG}
+              --report-path /tmp/gate-report.json
+          env:
+            - name: LAKEFS_ENDPOINT
+              value: "http://lakefs.platform.svc.cluster.local:8000"
+            - name: LAKEFS_REPO
+              value: "databranch"
+          envFrom:
+            - secretRef:
+                name: databranch-secrets
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

@@ -1,0 +1,54 @@
+---
+- name: Add kedacore Helm repository
+  kubernetes.core.helm_repository:
+    name: kedacore
+    repo_url: https://kedacore.github.io/charts
+
+- name: Install or upgrade KEDA Helm chart
+  kubernetes.core.helm:
+    name: keda
+    chart_ref: kedacore/keda
+    chart_version: "{{ keda_chart_version }}"
+    release_namespace: "{{ keda_namespace }}"
+    create_namespace: true
+    update_repo_cache: true
+    wait: true
+    timeout: 300s
+    values:
+      resources:
+        operator:
+          requests:
+            cpu: "50m"
+            memory: "128Mi"
+          limits:
+            cpu: "300m"
+            memory: "384Mi"
+        metricServer:
+          requests:
+            cpu: "50m"
+            memory: "128Mi"
+          limits:
+            cpu: "300m"
+            memory: "384Mi"
+        webhooks:
+          requests:
+            cpu: "25m"
+            memory: "64Mi"
+          limits:
+            cpu: "200m"
+            memory: "256Mi"
+
+- name: Wait for ScaledObject CRD to be established
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: scaledobjects.keda.sh
+  register: keda_crd
+  until:
+    - keda_crd.resources | length > 0
+    - >-
+      (keda_crd.resources[0].status.conditions | default([])
+       | selectattr('type', 'equalto', 'Established')
+       | map(attribute='status') | list | first | default('False')) == 'True'
+  retries: 24
+  delay: 5

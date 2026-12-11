@@ -115,10 +115,10 @@ pipeline {
 
     post {
         always {
-            sh '''
+            sh """
                 scripts/emit_event.sh pipeline_finished "${currentBuild.currentResult}" "duration_ms=${currentBuild.duration}"
                 rm -rf .venv-ci || true
-            '''
+            """
         }
     }
 }

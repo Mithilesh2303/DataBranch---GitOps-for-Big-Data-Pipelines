@@ -9,8 +9,9 @@ pipeline {
     environment {
         GIT_SHA_FULL = "${env.GIT_COMMIT ?: 'dev'}"
         IMAGE_TAG    = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'dev'}"
-        BUILT_AT     = "${new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC'))}"
-        PYTHONPATH   = "${WORKSPACE}/services"
+        BUILT_AT        = "${new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC'))}"
+        PYTHONPATH      = "${WORKSPACE}/services"
+        DOCKER_BUILDKIT = '1'
     }
 
     stages {
@@ -24,9 +25,11 @@ pipeline {
         stage('Unit tests') {
             steps {
                 sh '''
-                    python3 -m venv .venv-ci
-                    . .venv-ci/bin/activate
-                    pip install --quiet --upgrade pip
+                    VENV_DIR=/var/jenkins_home/venv-ci
+                    if [ ! -d "$VENV_DIR" ]; then
+                        python3 -m venv "$VENV_DIR"
+                    fi
+                    . "$VENV_DIR/bin/activate"
                     pip install --quiet pytest ruff
                     for req in services/*/requirements.txt; do
                         pip install --quiet -r "$req"
@@ -117,7 +120,6 @@ pipeline {
         always {
             sh """
                 scripts/emit_event.sh pipeline_finished "${currentBuild.currentResult}" "duration_ms=${currentBuild.duration}"
-                rm -rf .venv-ci || true
             """
         }
     }

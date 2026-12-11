@@ -9,9 +9,8 @@ pipeline {
     environment {
         GIT_SHA_FULL = "${env.GIT_COMMIT ?: 'dev'}"
         IMAGE_TAG    = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'dev'}"
-        BUILT_AT        = "${new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC'))}"
-        PYTHONPATH      = "${WORKSPACE}/services"
-        DOCKER_BUILDKIT = '1'
+        BUILT_AT     = "${new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC'))}"
+        PYTHONPATH   = "${WORKSPACE}/services"
     }
 
     stages {

@@ -23,7 +23,7 @@ from dashboard.src.data import (
 )
 
 # Single constant for page title and visible header (easy 1-line demo change).
-APP_TITLE = "DataBranch Live Analytics"
+APP_TITLE = "DataBranch Live Analytics v2"
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))

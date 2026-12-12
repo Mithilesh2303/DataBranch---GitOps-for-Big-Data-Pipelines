@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import io
+import os
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -130,7 +133,15 @@ def configure_duckdb_lakefs(con: Any, settings: Settings | None = None) -> None:
     parsed = urlparse(cfg.lakefs_endpoint)
     host = parsed.netloc or parsed.path
     use_ssl = "true" if parsed.scheme == "https" else "false"
+    tmp_dir = Path(tempfile.gettempdir()) / "duckdb_tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    mem_limit = os.getenv("DUCKDB_MEMORY_LIMIT", "256MB")
+    threads = int(os.getenv("DUCKDB_THREADS", "1"))
     con.execute("LOAD httpfs;")
+    con.execute(f"SET temp_directory='{_sql_quote(str(tmp_dir))}';")
+    con.execute(f"SET memory_limit='{_sql_quote(mem_limit)}';")
+    con.execute(f"SET threads={threads};")
+    con.execute("SET http_retries=5;")
     con.execute(f"SET s3_endpoint='{_sql_quote(host)}';")
     con.execute("SET s3_url_style='path';")
     con.execute(f"SET s3_use_ssl={use_ssl};")

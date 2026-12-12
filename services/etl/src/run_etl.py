@@ -13,8 +13,9 @@ import duckdb
 
 from common import lakefs_utils, storage
 from common.config import Settings, get_settings
-from common.lakefs_utils import LakeFSMergeConflictError
+from common.lakefs_utils import LakeFSError, LakeFSMergeConflictError
 from common.logging_setup import get_logger, log_event
+from common.schema import REQUIRED_COLUMNS
 from etl.src.transforms.clean import clean_trips
 from etl.src.transforms.curate import build_curated_tables
 from etl.src.transforms.quality import compute_quality_metrics
@@ -33,14 +34,16 @@ def _run_etl_attempt(
     try:
         storage.configure_duckdb_lakefs(con, cfg)
         raw_glob = f"s3://{cfg.lakefs_repo}/{branch}/raw/**/*.parquet"
+        cols = ", ".join(REQUIRED_COLUMNS)
         con.execute(
             f"""
             CREATE OR REPLACE TEMP TABLE raw_trips AS
-            SELECT * FROM read_parquet('{raw_glob}', union_by_name=true)
+            SELECT {cols} FROM read_parquet('{raw_glob}', union_by_name=true)
             """
         )
 
         clean_result = clean_trips(con)
+        con.execute("DROP TABLE IF EXISTS raw_trips;")
         curated = build_curated_tables(con)
         metrics = compute_quality_metrics(con, clean_result)
     finally:
@@ -139,11 +142,26 @@ def run_etl(
                 break
 
             try:
-                merge_commit = lakefs_utils.merge(
-                    attempt_branch,
-                    into="main",
-                    repo_name=cfg.lakefs_repo,
-                )
+                merge_commit = ""
+                for merge_try in range(3):
+                    # Commit any new raw batches flushed to main while ETL was running.
+                    lakefs_utils.commit(
+                        "main",
+                        "ingest snapshot before merge",
+                        repo_name=cfg.lakefs_repo,
+                    )
+                    try:
+                        merge_commit = lakefs_utils.merge(
+                            attempt_branch,
+                            into="main",
+                            repo_name=cfg.lakefs_repo,
+                        )
+                        break
+                    except LakeFSError as merge_exc:
+                        if "dirty branch" in str(merge_exc) and merge_try < 2:
+                            time.sleep(0.5)
+                            continue
+                        raise
                 log_event(
                     logger,
                     "branch_merged",

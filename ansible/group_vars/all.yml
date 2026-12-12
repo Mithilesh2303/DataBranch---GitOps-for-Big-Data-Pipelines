@@ -73,7 +73,7 @@ resources:
     limits: { cpu: "500m", memory: "512Mi" }
   lakefs:
     requests: { cpu: "100m", memory: "256Mi" }
-    limits: { cpu: "500m", memory: "512Mi" }
+    limits: { cpu: "500m", memory: "1Gi" }
   elasticsearch:
     requests: { cpu: "250m", memory: "640Mi" }
     limits: { cpu: "1000m", memory: "1Gi" }
@@ -97,4 +97,4 @@ resources:
     limits: { cpu: "300m", memory: "384Mi" }
   etl:
     requests: { cpu: "100m", memory: "256Mi" }
-    limits: { cpu: "500m", memory: "512Mi" }
+    limits: { cpu: "500m", memory: "1Gi" }

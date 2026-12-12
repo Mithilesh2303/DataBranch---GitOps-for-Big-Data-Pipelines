@@ -11,6 +11,18 @@ stringData:
   LAKEFS_ACCESS_KEY: "{{ app_lakefs_secret.access_key }}"
   LAKEFS_SECRET_KEY: "{{ app_lakefs_secret.secret_key }}"
 ---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: databranch-secrets
+  namespace: "{{ namespace_preview }}"
+type: Opaque
+stringData:
+  MINIO_ACCESS_KEY: "{{ app_minio_secret.access_key }}"
+  MINIO_SECRET_KEY: "{{ app_minio_secret.secret_key }}"
+  LAKEFS_ACCESS_KEY: "{{ app_lakefs_secret.access_key }}"
+  LAKEFS_SECRET_KEY: "{{ app_lakefs_secret.secret_key }}"
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

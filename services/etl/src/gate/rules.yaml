@@ -1,0 +1,10 @@
+required_curated_tables:
+  - hourly_trips
+  - revenue_by_payment_type
+  - trip_distance_bins
+max_rejected_ratio: 0.05
+max_duplicate_ratio: 0.01
+min_fare_amount: 0
+max_trip_distance: 200
+max_bad_time_order_count: 0
+max_table_shrink_ratio: 0.20

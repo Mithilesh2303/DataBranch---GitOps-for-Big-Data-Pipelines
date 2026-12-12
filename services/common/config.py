@@ -50,5 +50,5 @@ def get_settings() -> Settings:
         git_sha=os.getenv("GIT_SHA", "dev"),
         image_tag=os.getenv("IMAGE_TAG", "dev"),
         built_at=os.getenv("BUILT_AT", "dev"),
-        gate_rules_path=os.getenv("GATE_RULES_PATH", "/app/etl/gate/rules.yaml"),
+        gate_rules_path=os.getenv("GATE_RULES_PATH", "/app/etl/src/gate/rules.yaml"),
     )

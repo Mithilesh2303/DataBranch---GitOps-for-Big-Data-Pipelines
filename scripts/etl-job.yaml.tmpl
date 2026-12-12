@@ -23,11 +23,7 @@ spec:
           command:
             - sh
             - -c
-            - >-
-              python -m etl.src.run_etl
-              --branch "${BRANCH_NAME}"
-              ${MERGE_FLAG}
-              --report-path /tmp/gate-report.json
+            - 'python -m etl.src.run_etl --branch "${BRANCH_NAME}" --report-path /tmp/gate-report.json ${MERGE_FLAG}'
           env:
             - name: LAKEFS_ENDPOINT
               value: "http://lakefs.platform.svc.cluster.local:8000"

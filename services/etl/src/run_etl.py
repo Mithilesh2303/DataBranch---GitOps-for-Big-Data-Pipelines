@@ -1,8 +1,9 @@
-"""ETL runner reading raw Parquet via DuckDB/lakeFS, cleaning, curating, and merging."""
+"""ETL runner reading raw Parquet via DuckDB/lakeFS, cleaning, curating, gating, and merging."""
 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import logging
 import time
@@ -10,23 +11,44 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import pyarrow.parquet as pq
 
 from common import lakefs_utils, storage
 from common.config import Settings, get_settings
 from common.lakefs_utils import LakeFSError, LakeFSMergeConflictError
 from common.logging_setup import get_logger, log_event
 from common.schema import REQUIRED_COLUMNS
+from etl.src.gate.checks import _table_trip_total, evaluate_gate, load_rules
 from etl.src.transforms.clean import clean_trips
 from etl.src.transforms.curate import build_curated_tables
 from etl.src.transforms.quality import compute_quality_metrics
 
 
+def _fetch_main_baseline(
+    cfg: Settings,
+    required_tables: list[str],
+    s3_client: Any,
+) -> dict[str, int] | None:
+    """Return total trips per curated table currently on main, or None if absent."""
+    baseline: dict[str, int] = {}
+    for table_name in required_tables:
+        key = f"main/curated/{table_name}/data.parquet"
+        if not storage.object_exists(cfg.lakefs_repo, key, client=s3_client):
+            continue
+        raw_bytes = storage.get_bytes(cfg.lakefs_repo, key, client=s3_client)
+        table = pq.read_table(io.BytesIO(raw_bytes))
+        baseline[table_name] = _table_trip_total(table)
+    return baseline or None
+
+
 def _run_etl_attempt(
     branch: str,
     cfg: Settings,
+    rules: dict[str, Any],
+    main_baseline: dict[str, int] | None,
     logger: logging.Logger,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Run clean, curate, and quality steps on a freshly created lakeFS branch."""
+    """Run clean, curate, quality, and gate evaluation on a lakeFS branch."""
     lakefs_utils.create_branch(branch, source="main", exist_ok=True, repo_name=cfg.lakefs_repo)
     log_event(logger, "branch_created", branch=branch, source="main")
 
@@ -66,12 +88,10 @@ def _run_etl_attempt(
         client=s3,
     )
 
-    # Full gate rule evaluation is added in M4; M3 records quality metrics and passes.
+    gate_eval = evaluate_gate(curated, metrics, rules, main_baseline=main_baseline)
     gate_report = {
-        "passed": True,
-        "failed_rules": [],
+        **gate_eval,
         "branch": branch,
-        "checks": [],
         "metrics": metrics,
     }
     return gate_report, metrics
@@ -84,8 +104,7 @@ def run_etl(
     report_path: str | None = None,
     settings: Settings | None = None,
 ) -> int:
-    """Execute the DataBranch ETL workflow and return exit code (0/1/2)."""
-    _ = rules_path  # Reserved for M4 gate checks
+    """Execute DataBranch ETL workflow and return 0 (pass), 2 (gate failed), or 1 (error)."""
     cfg = settings or get_settings()
     logger = get_logger("etl")
     started = time.monotonic()
@@ -100,13 +119,23 @@ def run_etl(
     )
 
     try:
+        rules = load_rules(rules_path or cfg.gate_rules_path)
         lakefs_utils.ensure_repo(repo_name=cfg.lakefs_repo)
-        ingest_commit = lakefs_utils.commit("main", "ingest snapshot", repo_name=cfg.lakefs_repo)
-
         s3 = storage.get_lakefs_s3_client(cfg)
+        existing_branches = lakefs_utils.list_branches(prefix=branch, repo_name=cfg.lakefs_repo)
+        if branch in existing_branches:
+            ingest_commit = lakefs_utils.head_commit_id("main", repo_name=cfg.lakefs_repo)
+            check_prefix = f"{branch}/raw/"
+        else:
+            ingest_commit = lakefs_utils.commit(
+                "main",
+                "ingest snapshot",
+                repo_name=cfg.lakefs_repo,
+            )
+            check_prefix = "main/raw/"
         raw_keys = [
             k
-            for k in storage.list_keys(prefix="main/raw/", bucket=cfg.lakefs_repo, client=s3)
+            for k in storage.list_keys(prefix=check_prefix, bucket=cfg.lakefs_repo, client=s3)
             if k.endswith(".parquet")
         ]
         if not raw_keys:
@@ -123,9 +152,20 @@ def run_etl(
             log_event(logger, "etl_finished", branch=branch, duration_s=duration_s, rows_clean=0)
             return 0
 
+        required_tables = list(rules.get("required_curated_tables", []))
+        main_baseline = _fetch_main_baseline(cfg, required_tables, s3)
+
+        gate_report: dict[str, Any] = {}
+        metrics: dict[str, Any] = {}
         for attempt in range(2):
             attempt_branch = branch if attempt == 0 else f"{branch}-retry-{attempt}"
-            gate_report, metrics = _run_etl_attempt(attempt_branch, cfg, logger)
+            gate_report, metrics = _run_etl_attempt(
+                attempt_branch,
+                cfg,
+                rules,
+                main_baseline,
+                logger,
+            )
 
             if report_path:
                 out_file = Path(report_path)
@@ -138,13 +178,15 @@ def run_etl(
                 repo_name=cfg.lakefs_repo,
             )
 
+            if not gate_report["passed"]:
+                break
+
             if not merge_if_pass:
                 break
 
             try:
                 merge_commit = ""
                 for merge_try in range(3):
-                    # Commit any new raw batches flushed to main while ETL was running.
                     lakefs_utils.commit(
                         "main",
                         "ingest snapshot before merge",
@@ -196,10 +238,11 @@ def run_etl(
             "gate_result",
             passed=gate_report["passed"],
             failed_rules=gate_report["failed_rules"],
+            checks=gate_report["checks"],
             branch=branch,
             rows_clean=metrics["rows_clean"],
         )
-        return 0
+        return 0 if gate_report["passed"] else 2
     except Exception as exc:
         log_event(logger, "etl_failed", level=logging.ERROR, branch=branch, error=str(exc))
         return 1

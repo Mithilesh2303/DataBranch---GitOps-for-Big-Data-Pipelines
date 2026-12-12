@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +103,19 @@ def _produce_with_backpressure(
             kafka_producer.poll(0.1)
 
 
+def _apply_loop_offset(row: dict[str, Any], loop_index: int) -> dict[str, Any]:
+    """Shift timestamps by loop_index microseconds on replay so looped rows stay distinct."""
+    if loop_index <= 0:
+        return row
+    offset = timedelta(microseconds=loop_index)
+    updated = dict(row)
+    for col in ("tpep_pickup_datetime", "tpep_dropoff_datetime"):
+        val = updated.get(col)
+        if isinstance(val, datetime):
+            updated[col] = val + offset
+    return updated
+
+
 def stream_parquet_path(
     parquet_path: Path,
     kafka_producer: Any,
@@ -112,6 +126,7 @@ def stream_parquet_path(
     max_rows: int | None = None,
     rows_so_far: int = 0,
     stop_event: threading.Event | None = None,
+    loop_index: int = 0,
 ) -> int:
     """Stream all row groups of a local Parquet file to Kafka with rate limiting."""
     pf = pq.ParquetFile(parquet_path)
@@ -144,7 +159,7 @@ def stream_parquet_path(
 
                 limiter.acquire(1.0)
                 payload = json.dumps(
-                    row_to_json_dict(row),
+                    row_to_json_dict(_apply_loop_offset(row, loop_index)),
                     allow_nan=False,
                 ).encode("utf-8")
                 _produce_with_backpressure(kafka_producer, topic, payload)
@@ -203,6 +218,9 @@ def run_producer(
     )
     limiter = TokenBucket(rate_per_sec=float(effective_rate))
     total_sent = 0
+    # Continuous LOOP=true pods add a unique microsecond offset per pod restart/loop so
+    # rolling updates do not replay identical timestamps into the lake.
+    loop_index = ((int(time.time() * 1000) % 900_000) + 1) if should_loop else 0
 
     try:
         while not halt.is_set():
@@ -240,7 +258,10 @@ def run_producer(
                         max_rows=row_limit,
                         rows_so_far=total_sent,
                         stop_event=halt,
+                        loop_index=loop_index,
                     )
+
+            loop_index += 1
 
             log_event(
                 logger,

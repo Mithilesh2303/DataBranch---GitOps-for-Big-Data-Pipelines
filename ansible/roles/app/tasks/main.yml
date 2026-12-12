@@ -51,6 +51,7 @@
   register: app_streaming_deploys
   until:
     - app_streaming_deploys.resources | length > 0
+    - (app_streaming_deploys.resources[0].status.updatedReplicas | default(0)) >= 1
     - (app_streaming_deploys.resources[0].status.availableReplicas | default(0)) >= 1
   retries: 60
   delay: 5

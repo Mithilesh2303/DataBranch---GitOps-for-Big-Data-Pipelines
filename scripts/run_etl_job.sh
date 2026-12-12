@@ -35,7 +35,7 @@ envsubst '${JOB_NAME} ${NAMESPACE} ${SAFE_BRANCH} ${ETL_IMAGE} ${BRANCH_NAME} ${
 
 SUCCEEDED=0
 FAILED=0
-for _ in $(seq 1 150); do
+for _ in $(seq 1 240); do
   SUCCEEDED="$(kubectl -n "${NAMESPACE}" get job "${JOB_NAME}" -o jsonpath='{.status.succeeded}' 2>/dev/null || echo 0)"
   FAILED="$(kubectl -n "${NAMESPACE}" get job "${JOB_NAME}" -o jsonpath='{.status.failed}' 2>/dev/null || echo 0)"
   if [[ "${SUCCEEDED:-0}" -ge 1 || "${FAILED:-0}" -ge 1 ]]; then

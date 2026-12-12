@@ -55,7 +55,8 @@ def flush_buffer(
     dt_str = datetime.now(UTC).strftime("%Y-%m-%d")
     rel_key = f"raw/dt={dt_str}/part-{uuid.uuid4().hex}.parquet"
     put_parquet(table, bucket=bucket, key=f"{branch}/{rel_key}", client=s3_client)
-    consumer.commit(asynchronous=False)
+    if consumer.assignment():
+        consumer.commit(asynchronous=False)
 
     lag = compute_partition_lag(consumer)
     log_event(logger, "batch_flushed", rows=len(rows), lag=lag, key=rel_key)
@@ -86,6 +87,13 @@ def run_worker(
         group=cfg.kafka_group,
     )
 
+    s3_client = get_lakefs_s3_client(cfg)
+    buffer = RowBuffer(flush_rows=cfg.flush_rows, flush_seconds=float(cfg.flush_seconds))
+
+    def _on_revoke(_consumer: Any, _partitions: Any) -> None:
+        if len(buffer) > 0:
+            flush_buffer(buffer, consumer, s3_client, cfg.lakefs_repo, logger)
+
     consumer = Consumer(
         {
             "bootstrap.servers": cfg.kafka_bootstrap,
@@ -94,9 +102,7 @@ def run_worker(
             "auto.offset.reset": "earliest",
         }
     )
-    consumer.subscribe([cfg.kafka_topic])
-    s3_client = get_lakefs_s3_client(cfg)
-    buffer = RowBuffer(flush_rows=cfg.flush_rows, flush_seconds=float(cfg.flush_seconds))
+    consumer.subscribe([cfg.kafka_topic], on_revoke=_on_revoke)
 
     consumed = 0
     last_msg_at = time.monotonic()

@@ -13,7 +13,7 @@ __pycache__/
 *$py.class
 .pytest_cache/
 .ruff_cache/
-.venv/
+.venv
 venv/
 
 # Datasets & generated reports

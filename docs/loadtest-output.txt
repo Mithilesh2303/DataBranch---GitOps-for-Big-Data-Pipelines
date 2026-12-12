@@ -1,0 +1,30 @@
+Setting producer rate to 5000 rows/sec via ConfigMap producer-config...
+configmap/producer-config patched
+[0s/120s] ingest-worker replicas=1
+NAME                            REFERENCE                  TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
+keda-hpa-ingest-worker-scaler   Deployment/ingest-worker   4173/5k (avg)   1         5         1          39m
+[10s/120s] ingest-worker replicas=1
+NAME                            REFERENCE                  TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
+keda-hpa-ingest-worker-scaler   Deployment/ingest-worker   4173/5k (avg)   1         5         1          39m
+[20s/120s] ingest-worker replicas=2
+NAME                            REFERENCE                  TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
+keda-hpa-ingest-worker-scaler   Deployment/ingest-worker   7892/5k (avg)   1         5         1          39m
+[30s/120s] ingest-worker replicas=5
+NAME                            REFERENCE                  TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+keda-hpa-ingest-worker-scaler   Deployment/ingest-worker   15k/5k (avg)   1         5         2          39m
+Observed scale-up to 5 replicas under load.
+Restoring producer rate to 200 rows/sec...
+Waiting for ingest-worker to scale back down to 1...
+[scale-down 1/36] ingest-worker replicas=5
+[scale-down 2/36] ingest-worker replicas=5
+[scale-down 3/36] ingest-worker replicas=5
+[scale-down 4/36] ingest-worker replicas=5
+[scale-down 5/36] ingest-worker replicas=5
+[scale-down 6/36] ingest-worker replicas=5
+[scale-down 7/36] ingest-worker replicas=5
+[scale-down 8/36] ingest-worker replicas=5
+[scale-down 9/36] ingest-worker replicas=5
+[scale-down 10/36] ingest-worker replicas=5
+[scale-down 11/36] ingest-worker replicas=2
+[scale-down 12/36] ingest-worker replicas=1
+Load test complete (peak replicas seen: 5).

@@ -74,6 +74,10 @@ spec:
               port: {{ dashboard_port | int }}
             initialDelaySeconds: 10
             periodSeconds: 10
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           resources:
             requests:
               cpu: "{{ resources.dashboard.requests.cpu }}"

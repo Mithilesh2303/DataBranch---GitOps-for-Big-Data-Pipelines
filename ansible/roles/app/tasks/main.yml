@@ -36,7 +36,7 @@
     - app_dashboard_deploy.resources | length > 0
     - (app_dashboard_deploy.resources[0].status.updatedReplicas | default(0)) >= (dashboard_replicas | int)
     - (app_dashboard_deploy.resources[0].status.availableReplicas | default(0)) >= (dashboard_replicas | int)
-  retries: 36
+  retries: 60
   delay: 5
 
 - name: Wait for producer and ingest_worker Deployments to be available
@@ -52,5 +52,5 @@
   until:
     - app_streaming_deploys.resources | length > 0
     - (app_streaming_deploys.resources[0].status.availableReplicas | default(0)) >= 1
-  retries: 36
+  retries: 60
   delay: 5

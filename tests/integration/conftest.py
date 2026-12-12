@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import time
 
+import duckdb
 import pytest
 from confluent_kafka.admin import AdminClient, NewTopic
 
@@ -34,6 +35,15 @@ def _build_test_settings() -> Settings:
 def test_settings() -> Settings:
     """Configure environment, wait for services, and bootstrap Kafka + lakeFS."""
     cfg = _build_test_settings()
+
+    con = duckdb.connect()
+    try:
+        try:
+            con.execute("LOAD httpfs;")
+        except duckdb.IOException:
+            con.execute("INSTALL httpfs; LOAD httpfs;")
+    finally:
+        con.close()
 
     admin = AdminClient({"bootstrap.servers": cfg.kafka_bootstrap})
     deadline = time.monotonic() + 45.0

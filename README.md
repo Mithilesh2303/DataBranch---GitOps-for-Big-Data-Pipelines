@@ -24,3 +24,4 @@ make test
 ```
 
 See [docs/HUMAN_STEPS.md](docs/HUMAN_STEPS.md) for manual setup steps (Docker Hub, Minikube, secrets, webhooks, dataset download, Kibana dashboard).
+checking

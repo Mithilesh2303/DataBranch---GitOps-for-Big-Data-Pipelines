@@ -7,6 +7,7 @@ import re
 import socket
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import duckdb
@@ -103,7 +104,7 @@ def is_ready(settings: Settings | None = None) -> tuple[bool, str]:
         return False, "lakefs_unreachable"
 
 
-def get_data_commit_id(ref: str = "main", settings: Settings | None = None) -> str:
+def get_data_commit_id(settings: Settings | None = None, ref: str = "main") -> str:
     """Return current lakeFS ref commit ID ('n/a' when lakeFS is not configured)."""
     cfg = settings or get_settings()
     if not _lakefs_enabled(cfg):
@@ -126,7 +127,7 @@ def _query_curated_table(
     if not _lakefs_enabled(cfg):
         return fallback
 
-    commit_id = get_data_commit_id(safe_branch, cfg)
+    commit_id = get_data_commit_id(settings=cfg, ref=safe_branch)
     cache_key = (safe_branch, table_name, commit_id)
     now = time.monotonic()
 
@@ -189,7 +190,7 @@ def get_quality_metrics(
     if not _lakefs_enabled(cfg):
         return SAMPLE_QUALITY_METRICS
 
-    commit_id = get_data_commit_id(safe_branch, cfg)
+    commit_id = get_data_commit_id(settings=cfg, ref=safe_branch)
     cache_key = (safe_branch, commit_id)
     now = time.monotonic()
     with _cache_lock:
@@ -330,8 +331,10 @@ def get_overview(branch: str = "main", settings: Settings | None = None) -> dict
     avg_fare = round(weighted_fare_sum / hourly_trips_sum, 2) if hourly_trips_sum > 0 else 0.0
     avg_distance = round(weighted_dist_sum / hourly_trips_sum, 2) if hourly_trips_sum > 0 else 0.0
 
-    commit_id = get_data_commit_id(safe_branch, cfg)
-    main_commit_id = get_data_commit_id("main", cfg) if safe_branch != "main" else commit_id
+    commit_id = get_data_commit_id(settings=cfg, ref=safe_branch)
+    main_commit_id = (
+        get_data_commit_id(settings=cfg, ref="main") if safe_branch != "main" else commit_id
+    )
     gate = evaluate_metrics_gate(metrics, present_tables=present_tables)
 
     return {
@@ -350,13 +353,48 @@ def get_overview(branch: str = "main", settings: Settings | None = None) -> dict
             "avg_fare": avg_fare,
             "avg_distance": avg_distance,
         },
+        "charts": {
+            "hourly_trips": hourly,
+            "revenue_by_payment_type": revenue,
+            "trip_distance_bins": bins,
+        },
+        "quality_metrics": metrics,
+        "gate": gate,
+    }
+
+
+def _summarize_branch(br: Any, cfg: Settings) -> dict[str, Any]:
+    commit_id = "unavailable"
+    message = ""
+    creation_date: int | None = None
+    try:
+        commit_obj = br.get_commit()
+        commit_id = commit_obj.id
+        message = getattr(commit_obj, "message", "") or ""
+        creation_date = getattr(commit_obj, "creation_date", None)
+    except Exception:
+        pass
+
+    metrics = None
+    try:
+        metrics = get_quality_metrics(branch=br.id, settings=cfg)
+    except Exception:
+        metrics = None
+
+    gate = evaluate_metrics_gate(metrics)
+    return {
+        "name": br.id,
+        "commit_id": commit_id,
+        "message": message,
+        "creation_date": creation_date,
+        "is_main": br.id == "main",
         "quality_metrics": metrics,
         "gate": gate,
     }
 
 
 def list_branches_summary(
-    limit: int = 15, settings: Settings | None = None
+    limit: int = 10, settings: Settings | None = None
 ) -> dict[str, Any]:
     """List lakeFS branches with commit metadata and quality gate status."""
     cfg = settings or get_settings()
@@ -394,41 +432,13 @@ def list_branches_summary(
     )
     selected = (main_items + other_items)[:limit]
 
-    summaries: list[dict[str, Any]] = []
-    main_commit_id = "unavailable"
-    for br in selected:
-        commit_id = "unavailable"
-        message = ""
-        creation_date: int | None = None
-        try:
-            commit_obj = br.get_commit()
-            commit_id = commit_obj.id
-            message = getattr(commit_obj, "message", "") or ""
-            creation_date = getattr(commit_obj, "creation_date", None)
-        except Exception:
-            pass
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        summaries = list(pool.map(lambda b: _summarize_branch(b, cfg), selected))
 
-        if br.id == "main":
-            main_commit_id = commit_id
-
-        metrics = None
-        try:
-            metrics = get_quality_metrics(branch=br.id, settings=cfg)
-        except Exception:
-            metrics = None
-
-        gate = evaluate_metrics_gate(metrics)
-        summaries.append(
-            {
-                "name": br.id,
-                "commit_id": commit_id,
-                "message": message,
-                "creation_date": creation_date,
-                "is_main": br.id == "main",
-                "quality_metrics": metrics,
-                "gate": gate,
-            }
-        )
+    main_commit_id = next(
+        (s["commit_id"] for s in summaries if s["is_main"]),
+        "unavailable",
+    )
 
     return {
         "mode": "lakefs",

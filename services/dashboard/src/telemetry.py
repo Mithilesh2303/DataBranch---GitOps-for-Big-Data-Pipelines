@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +15,9 @@ from common.config import Settings, get_settings
 
 K8S_SA_TOKEN_PATH = Path("/var/run/secrets/kubernetes.io/serviceaccount/token")
 K8S_SA_CA_PATH = Path("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
+_CLUSTER_CACHE_LOCK = threading.Lock()
+_CLUSTER_CACHE: tuple[float, dict[str, Any]] | None = None
+_CLUSTER_CACHE_TTL_S = 3.0
 
 
 def _k8s_client() -> tuple[str, dict[str, str], str | bool] | None:
@@ -51,33 +57,34 @@ def _platform_health(cfg: Settings) -> dict[str, Any]:
     es_url = os.getenv("ELASTICSEARCH_URL", "").strip()
     vault_addr = os.getenv("VAULT_ADDR", "").strip()
 
-    checks: dict[str, Any] = {
-        "lakefs": _probe_http_health(f"{cfg.lakefs_endpoint.rstrip('/')}/api/v1/healthcheck"),
-        "minio": _probe_http_health(f"{cfg.s3_endpoint.rstrip('/')}/minio/health/live"),
-    }
+    targets: list[tuple[str, str, tuple[int, ...]]] = [
+        ("lakefs", f"{cfg.lakefs_endpoint.rstrip('/')}/api/v1/healthcheck", (200,)),
+        ("minio", f"{cfg.s3_endpoint.rstrip('/')}/minio/health/live", (200,)),
+    ]
     if es_url:
-        checks["elasticsearch"] = _probe_http_health(f"{es_url.rstrip('/')}/_cluster/health")
-    else:
-        checks["elasticsearch"] = {"status": "unconfigured"}
-
+        targets.append(("elasticsearch", f"{es_url.rstrip('/')}/_cluster/health", (200,)))
     if vault_addr:
-        # Vault returns 200 (initialized/unsealed), 429 (standby), or 472/473.
-        checks["vault"] = _probe_http_health(
-            f"{vault_addr.rstrip('/')}/v1/sys/health?standbyok=true",
-            ok_codes=(200, 429),
+        targets.append(
+            ("vault", f"{vault_addr.rstrip('/')}/v1/sys/health?standbyok=true", (200, 429))
         )
-    else:
-        checks["vault"] = {"status": "unconfigured"}
 
+    checks: dict[str, Any] = {
+        "elasticsearch": {"status": "unconfigured"},
+        "vault": {"status": "unconfigured"},
+    }
+    with ThreadPoolExecutor(max_workers=len(targets)) as pool:
+        results = list(pool.map(lambda t: (t[0], _probe_http_health(t[1], t[2])), targets))
+    for name, res in results:
+        checks[name] = res
     return checks
 
 
 def get_cluster_status(settings: Settings | None = None) -> dict[str, Any]:
     """Return live Kubernetes workloads, KEDA HPA lag, ConfigMap rate, and platform health."""
+    global _CLUSTER_CACHE
     cfg = settings or get_settings()
     app_ns = os.getenv("K8S_NAMESPACE", "databranch")
     preview_ns = os.getenv("K8S_PREVIEW_NAMESPACE", "databranch-preview")
-    platform = _platform_health(cfg)
 
     k8s_info = _k8s_client()
     if k8s_info is None:
@@ -90,8 +97,15 @@ def get_cluster_status(settings: Settings | None = None) -> dict[str, Any]:
             "deployments": {},
             "pods": [],
             "jobs": [],
-            "platform": platform,
+            "platform": _platform_health(cfg),
         }
+
+    now = time.monotonic()
+    with _CLUSTER_CACHE_LOCK:
+        if _CLUSTER_CACHE is not None and (now - _CLUSTER_CACHE[0]) < _CLUSTER_CACHE_TTL_S:
+            return _CLUSTER_CACHE[1]
+
+    platform = _platform_health(cfg)
 
     base_url, headers, verify = k8s_info
     with httpx.Client(verify=verify, timeout=2.5) as client:
@@ -222,7 +236,7 @@ def get_cluster_status(settings: Settings | None = None) -> dict[str, Any]:
             )
     jobs.sort(key=lambda j: j["start_time"] or "", reverse=True)
 
-    return {
+    result = {
         "k8s_available": True,
         "namespace": app_ns,
         "preview_namespace": preview_ns,
@@ -233,6 +247,9 @@ def get_cluster_status(settings: Settings | None = None) -> dict[str, Any]:
         "jobs": jobs[:12],
         "platform": platform,
     }
+    with _CLUSTER_CACHE_LOCK:
+        _CLUSTER_CACHE = (time.monotonic(), result)
+    return result
 
 
 def get_recent_logs(

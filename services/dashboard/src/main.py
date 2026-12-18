@@ -57,6 +57,8 @@ async def log_requests(request: Request, call_next: Any) -> Response:
     """Emit structured JSON log for every HTTP request."""
     start = time.perf_counter()
     response = await call_next(request)
+    if request.url.path in ("/", "/static/app.js"):
+        response.headers["Cache-Control"] = "no-store"
     duration_ms = round((time.perf_counter() - start) * 1000, 2)
     log_event(
         logger,

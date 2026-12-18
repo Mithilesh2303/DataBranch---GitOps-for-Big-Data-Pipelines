@@ -127,12 +127,12 @@ function renderGateDetails(branchName, overview) {
 
 async function loadAnalyticsAndOverview() {
   const b = encodeURIComponent(state.branch);
-  const [overview, hourly, revenue, bins] = await Promise.all([
-    fetchJson(`/api/overview?branch=${b}`),
-    fetchJson(`/api/hourly_trips?branch=${b}`),
-    fetchJson(`/api/revenue_by_payment_type?branch=${b}`),
-    fetchJson(`/api/trip_distance_bins?branch=${b}`),
-  ]);
+  const overview = await fetchJson(`/api/overview?branch=${b}`);
+  const charts = overview.charts || {};
+  const hourly = charts.hourly_trips || (await fetchJson(`/api/hourly_trips?branch=${b}`));
+  const revenue =
+    charts.revenue_by_payment_type || (await fetchJson(`/api/revenue_by_payment_type?branch=${b}`));
+  const bins = charts.trip_distance_bins || (await fetchJson(`/api/trip_distance_bins?branch=${b}`));
 
   const modeBadge = document.getElementById("modeBadge");
   modeBadge.textContent = overview.mode === "lakefs" ? "mode: lakeFS live" : "mode: sample";
@@ -600,13 +600,20 @@ function setupProbeControls() {
 }
 
 async function refreshAll() {
-  await Promise.allSettled([
-    loadBranches(),
-    loadAnalyticsAndOverview(),
-    loadCluster(),
-    loadLogs(),
-  ]);
-  document.getElementById("lastUpdated").textContent = `Updated: ${new Date().toLocaleTimeString()}`;
+  if (state.refreshing) return;
+  state.refreshing = true;
+  try {
+    const tasks = [
+      loadAnalyticsAndOverview().catch((err) => console.error("Overview load failed:", err)),
+      loadBranches().catch((err) => console.error("Branches load failed:", err)),
+      loadCluster().catch((err) => console.error("Cluster load failed:", err)),
+      loadLogs().catch((err) => console.error("Logs load failed:", err)),
+    ];
+    await Promise.allSettled(tasks);
+    document.getElementById("lastUpdated").textContent = `Updated: ${new Date().toLocaleTimeString()}`;
+  } finally {
+    state.refreshing = false;
+  }
 }
 
 function resetAutoRefresh() {

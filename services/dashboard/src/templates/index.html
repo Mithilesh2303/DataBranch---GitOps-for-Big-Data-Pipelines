@@ -6,12 +6,22 @@
   <title>{{ app_title }}</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
+      --bg: #0b1120;
+      --surface: #0f172a;
+      --card: #162033;
+      --card-alt: #1e293b;
       --border: #334155;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --red: #f87171;
+      --red-soft: rgba(248, 113, 113, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --purple: #a78bfa;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -21,76 +31,651 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      line-height: 1.45;
     }
     header {
-      padding: 1.5rem 2rem;
+      background: var(--surface);
+      padding: 1rem 1.75rem;
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 0.5rem;
+      gap: 1rem;
     }
-    header h1 { font-size: 1.5rem; font-weight: 600; color: var(--accent); }
-    header span { font-size: 0.875rem; color: var(--muted); }
+    .brand h1 { font-size: 1.35rem; font-weight: 700; color: var(--accent); letter-spacing: -0.01em; }
+    .brand .subtitle { font-size: 0.82rem; color: var(--muted); margin-top: 0.15rem; }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.78rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+    }
+    .pill.ok { border-color: rgba(52, 211, 153, 0.45); background: var(--green-soft); color: var(--green); }
+    .pill.fail { border-color: rgba(248, 113, 113, 0.45); background: var(--red-soft); color: var(--red); }
+    .pill.warn { border-color: rgba(251, 191, 36, 0.45); background: var(--amber-soft); color: var(--amber); }
+    .pill.info { border-color: rgba(56, 189, 248, 0.45); background: var(--accent-soft); color: var(--accent); }
+
+    .toolbar {
+      background: var(--surface);
+      padding: 0.65rem 1.75rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .tabs {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 0.45rem 0.85rem;
+      border-radius: 0.5rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--card); }
+    .tab-btn.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    select, button.action-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 0.45rem;
+      padding: 0.35rem 0.65rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    button.action-btn:hover { border-color: var(--accent); color: var(--accent); }
+    button.primary-btn {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 0.45rem;
+      padding: 0.38rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary-btn:hover { background: rgba(56, 189, 248, 0.25); }
+    button.danger-btn {
+      background: var(--red-soft);
+      color: var(--red);
+      border: 1px solid rgba(248, 113, 113, 0.5);
+      border-radius: 0.45rem;
+      padding: 0.38rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
     main {
       flex: 1;
-      padding: 2rem;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-      gap: 1.5rem;
-      max-width: 1400px;
+      padding: 1.35rem 1.75rem;
+      max-width: 1480px;
       width: 100%;
       margin: 0 auto;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.7rem;
+      padding: 0.95rem 1.1rem;
+    }
+    .kpi-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 0.3rem; color: var(--text); }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 1.2rem;
+      margin-bottom: 1.25rem;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.1rem;
+      margin-bottom: 1.25rem;
     }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 0.75rem;
-      padding: 1.25rem;
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 1.2rem;
+    }
+    .grid-2 .card, .grid-3 .card { margin-bottom: 0; }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
     }
     .card h2 {
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 600;
-      margin-bottom: 1rem;
       color: var(--text);
     }
+    .card-sub { font-size: 0.78rem; color: var(--muted); }
+
+    .banner {
+      padding: 0.75rem 1rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--border);
+      background: var(--card-alt);
+      margin-bottom: 1.15rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font-size: 0.86rem;
+    }
+    .banner.warn { border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.08); }
+    .banner.ok { border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.08); }
+    .banner.fail { border-color: rgba(248, 113, 113, 0.5); background: rgba(248, 113, 113, 0.1); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.55rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+    .table-wrap { overflow-x: auto; }
+
+    .progress-track {
+      width: 100%;
+      height: 0.65rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 0.5rem 0;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+    .replica-dots {
+      display: flex;
+      gap: 0.45rem;
+      margin-top: 0.5rem;
+    }
+    .replica-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 0.4rem;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .replica-dot.active {
+      background: var(--green-soft);
+      border-color: rgba(52, 211, 153, 0.6);
+      color: var(--green);
+    }
+    .probe-log {
+      max-height: 190px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 0.6rem 0.75rem;
+      font-family: Consolas, monospace;
+      font-size: 0.78rem;
+      margin-top: 0.75rem;
+    }
+    .probe-line { padding: 0.15rem 0; border-bottom: 1px dashed rgba(51, 65, 85, 0.5); }
+    .probe-line.ok { color: var(--green); }
+    .probe-line.fail { color: var(--red); }
+
+    .filter-chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .chip {
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.22rem 0.65rem;
+      font-size: 0.77rem;
+      cursor: pointer;
+    }
+    .chip.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56, 189, 248, 0.5); }
+
     footer {
-      padding: 1rem 2rem;
+      background: var(--surface);
+      padding: 0.9rem 1.75rem;
       border-top: 1px solid var(--border);
-      font-size: 0.85rem;
+      font-size: 0.82rem;
       color: var(--muted);
       display: flex;
-      gap: 1.5rem;
+      gap: 1.35rem;
       flex-wrap: wrap;
       justify-content: center;
     }
     code {
-      background: #0b1120;
-      padding: 0.15rem 0.4rem;
+      background: #060b16;
+      padding: 0.12rem 0.38rem;
       border-radius: 0.25rem;
       color: var(--accent);
+      font-family: Consolas, monospace;
+      font-size: 0.82em;
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>{{ app_title }}</h1>
-    <span>NYC TLC Yellow Taxi Curated Metrics</span>
+    <div class="brand">
+      <h1>{{ app_title }}</h1>
+      <div class="subtitle">NYC TLC Yellow Taxi — GitOps, Streaming, Data Branching &amp; Observability Control Plane</div>
+    </div>
+    <div class="header-meta">
+      <span class="pill info" id="modeBadge">mode: loading...</span>
+      <span class="pill" id="podBadge">pod: <code>{{ pod_name }}</code></span>
+      <span class="pill">tag: <code>{{ image_tag }}</code></span>
+      <span class="pill" id="commitBadge">main commit: <code>{{ data_commit_id[:10] if data_commit_id|length > 10 else data_commit_id }}</code></span>
+    </div>
   </header>
 
+  <div class="toolbar">
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="analytics">1. Streaming &amp; Analytics</button>
+      <button class="tab-btn" data-tab="branches">2. lakeFS Branches &amp; Quality Gate</button>
+      <button class="tab-btn" data-tab="cluster">3. Cluster, KEDA HPA &amp; Rollout</button>
+      <button class="tab-btn" data-tab="logs">4. ELK Log &amp; Event Stream</button>
+    </nav>
+    <div class="controls">
+      <label for="branchSelect">Inspect Branch:</label>
+      <select id="branchSelect">
+        <option value="main">main</option>
+      </select>
+      <label for="refreshSelect">Auto-Refresh:</label>
+      <select id="refreshSelect">
+        <option value="0">Off</option>
+        <option value="5000" selected>5s</option>
+        <option value="15000">15s</option>
+        <option value="30000">30s</option>
+      </select>
+      <button class="action-btn" id="refreshNowBtn">Refresh Now</button>
+      <span id="lastUpdated">Updated: --</span>
+    </div>
+  </div>
+
   <main>
-    <section class="card">
-      <h2>Hourly Trips</h2>
-      <canvas id="hourlyTripsChart"></canvas>
+    <!-- TAB 1: STREAMING & ANALYTICS -->
+    <section id="tab-analytics" class="tab-panel active">
+      <div id="branchBanner" class="banner ok">
+        <span>Viewing curated datasets on lakeFS branch <code id="activeBranchLabel">main</code></span>
+        <span id="activeCommitLabel">commit: --</span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Curated Trips</div>
+          <div class="kpi-value" id="kpiTrips">--</div>
+          <div class="kpi-sub" id="kpiRawClean">raw: -- | clean: --</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Revenue</div>
+          <div class="kpi-value" id="kpiRevenue">--</div>
+          <div class="kpi-sub">Curated across payment types</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Average Fare / Trip</div>
+          <div class="kpi-value" id="kpiAvgFare">--</div>
+          <div class="kpi-sub" id="kpiAvgDist">avg distance: -- mi</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Quality Gate Status</div>
+          <div class="kpi-value" id="kpiGateStatus">--</div>
+          <div class="kpi-sub" id="kpiRejected">rejected: --</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-header">
+            <h2>Hourly Trips Volume</h2>
+            <span class="card-sub">lakeFS curated/hourly_trips</span>
+          </div>
+          <canvas id="hourlyTripsChart"></canvas>
+        </section>
+        <section class="card">
+          <div class="card-header">
+            <h2>Revenue by Payment Type</h2>
+            <span class="card-sub">lakeFS curated/revenue_by_payment_type</span>
+          </div>
+          <canvas id="revenueChart"></canvas>
+        </section>
+        <section class="card">
+          <div class="card-header">
+            <h2>Trip Distance Bins</h2>
+            <span class="card-sub">lakeFS curated/trip_distance_bins</span>
+          </div>
+          <canvas id="distanceBinsChart"></canvas>
+        </section>
+        <section class="card">
+          <div class="card-header">
+            <h2>Hourly Avg Fare ($) &amp; Avg Distance (mi)</h2>
+            <span class="card-sub">DuckDB vectorized aggregations</span>
+          </div>
+          <canvas id="hourlyQualityChart"></canvas>
+        </section>
+      </div>
     </section>
-    <section class="card">
-      <h2>Revenue by Payment Type</h2>
-      <canvas id="revenueChart"></canvas>
+
+    <!-- TAB 2: LAKEFS BRANCHES & QUALITY GATE -->
+    <section id="tab-branches" class="tab-panel">
+      <div class="banner info" id="mainLockBanner">
+        <div>
+          <strong>Production Branch Protection:</strong>
+          <code>main</code> head commit is <code id="mainHeadCommitFull">--</code>
+          <span class="card-sub">(Failed ETL branches exit with code 2 and never merge into main)</span>
+        </div>
+        <button class="primary-btn" id="refreshBranchesBtn">Reload Branches</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>lakeFS Branches &amp; Gate Status</h2>
+          <span class="card-sub">Click "Inspect" on any branch (including unmerged demo-bad-* branches) to compare metrics and gate checks</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Branch Name</th>
+                <th>Commit ID</th>
+                <th>Rows (Raw &rarr; Clean)</th>
+                <th>Rejected</th>
+                <th>Gate Status</th>
+                <th>Failed Rules</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="branchesTableBody">
+              <tr><td colspan="7">Loading lakeFS branches...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Quality Gate Evaluation: <code id="gateBranchTitle">main</code></h2>
+            <span class="pill" id="gateBranchBadge">--</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Rule Name</th>
+                  <th>Observed Value</th>
+                  <th>Threshold</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody id="gateChecksBody">
+                <tr><td colspan="4">Loading gate checks...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Rejected Rows Breakdown by Reason</h2>
+            <span class="card-sub">curated/_quality/metrics.json</span>
+          </div>
+          <canvas id="rejectReasonsChart"></canvas>
+        </div>
+      </div>
     </section>
-    <section class="card">
-      <h2>Trip Distance Bins</h2>
-      <canvas id="distanceBinsChart"></canvas>
+
+    <!-- TAB 3: CLUSTER, KEDA HPA & ZERO-DOWNTIME ROLLOUT -->
+    <section id="tab-cluster" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Platform Services Health</h2>
+          <span class="card-sub" id="k8sAvailLabel">Cluster mode: checking...</span>
+        </div>
+        <div class="header-meta" id="platformHealthPills">
+          <span class="pill">Probing platform services...</span>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-header">
+            <h2>Producer Rate (ConfigMap Hot-Reload)</h2>
+            <span class="card-sub">cm/producer-config</span>
+          </div>
+          <div class="kpi-value" id="producerRateVal">-- rows/s</div>
+          <div class="kpi-sub">Mounted at <code>/config/rate</code> (0 pod restarts on change)</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>KEDA Kafka Lag HPA</h2>
+            <span class="card-sub">keda-hpa-ingest-worker-scaler</span>
+          </div>
+          <div class="kpi-value" id="kedaLagVal">-- / 5000</div>
+          <div class="progress-track">
+            <div class="progress-fill" id="kedaLagBar" style="width: 0%;"></div>
+          </div>
+          <div class="kpi-sub" id="kedaLagSub">Consumer group: ingest | Topic: trips</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Ingest Worker Replicas (1&ndash;5)</h2>
+            <span class="card-sub">deploy/ingest-worker</span>
+          </div>
+          <div class="kpi-value" id="workerReplicasVal">-- / 5</div>
+          <div class="replica-dots" id="workerReplicaDots">
+            <div class="replica-dot">1</div>
+            <div class="replica-dot">2</div>
+            <div class="replica-dot">3</div>
+            <div class="replica-dot">4</div>
+            <div class="replica-dot">5</div>
+          </div>
+          <div class="kpi-sub" id="dashboardReplicasSub">Dashboard HA: -- replicas</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Live Zero-Downtime Rollout Monitor (<code>/api/probe</code>)</h2>
+            <div class="card-sub">Continuously probes Dashboard every 500ms during RollingUpdate (maxUnavailable: 0, maxSurge: 1)</div>
+          </div>
+          <div class="controls">
+            <button class="primary-btn" id="startProbeBtn">Start Live Probe</button>
+            <button class="danger-btn" id="stopProbeBtn" disabled>Stop</button>
+            <button class="action-btn" id="clearProbeBtn">Clear</button>
+          </div>
+        </div>
+        <div class="kpi-grid" style="margin-bottom: 0.75rem;">
+          <div class="kpi-card">
+            <div class="kpi-label">Total Probes</div>
+            <div class="kpi-value" id="probeTotal">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Failed Requests</div>
+            <div class="kpi-value" id="probeFailed" style="color: var(--green);">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Last Latency</div>
+            <div class="kpi-value" id="probeLatency">-- ms</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pods Observed</div>
+            <div class="kpi-value" id="probePodsCount">0</div>
+          </div>
+        </div>
+        <canvas id="probeLatencyChart" style="max-height: 170px;"></canvas>
+        <div class="probe-log" id="probeLog">Click "Start Live Probe" before running a RollingUpdate or ./scripts/verify_zero_downtime.sh...</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Kubernetes Pods (<code>databranch</code>)</h2>
+            <span class="card-sub">Live replica status</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pod</th>
+                  <th>App</th>
+                  <th>Status</th>
+                  <th>Ready</th>
+                  <th>Restarts</th>
+                </tr>
+              </thead>
+              <tbody id="podsTableBody">
+                <tr><td colspan="5">Loading pods...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Recent ETL Jobs (<code>databranch</code> &amp; <code>databranch-preview</code>)</h2>
+            <span class="card-sub">CronJob &amp; CI-triggered runs</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Job Name</th>
+                  <th>Namespace</th>
+                  <th>State</th>
+                  <th>Started</th>
+                </tr>
+              </thead>
+              <tbody id="jobsTableBody">
+                <tr><td colspan="4">Loading jobs...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: UNIFIED ELK LOG & EVENT STREAM -->
+    <section id="tab-logs" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Unified ELK Log &amp; Event Stream</h2>
+            <div class="card-sub" id="elkStatusLabel">Querying Elasticsearch databranch-logs-*...</div>
+          </div>
+          <div class="controls">
+            <div class="filter-chips" id="logServiceChips">
+              <button class="chip active" data-service="">All</button>
+              <button class="chip" data-service="ingest_worker">ingest_worker</button>
+              <button class="chip" data-service="etl">etl</button>
+              <button class="chip" data-service="producer">producer</button>
+              <button class="chip" data-service="dashboard">dashboard</button>
+              <button class="chip" data-service="jenkins">jenkins</button>
+            </div>
+            <select id="logEventSelect">
+              <option value="">All Events</option>
+              <option value="batch_flushed">batch_flushed</option>
+              <option value="producer_progress">producer_progress</option>
+              <option value="etl_started">etl_started</option>
+              <option value="etl_finished">etl_finished</option>
+              <option value="gate_result">gate_result</option>
+              <option value="branch_created">branch_created</option>
+              <option value="branch_merged">branch_merged</option>
+              <option value="pipeline_started">pipeline_started</option>
+              <option value="deploy_done">deploy_done</option>
+              <option value="pipeline_finished">pipeline_finished</option>
+            </select>
+            <button class="action-btn" id="refreshLogsBtn">Refresh Logs</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Service</th>
+                <th>Level</th>
+                <th>Event</th>
+                <th>Context / Metrics</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody">
+              <tr><td colspan="5">Loading Elasticsearch logs...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -98,7 +683,8 @@
     <span>git_sha: <code>{{ git_sha }}</code></span>
     <span>image_tag: <code>{{ image_tag }}</code></span>
     <span>built_at: <code>{{ built_at }}</code></span>
-    <span>data_commit_id: <code>{{ data_commit_id }}</code></span>
+    <span>data_commit_id: <code id="footerDataCommit">{{ data_commit_id }}</code></span>
+    <span>pod: <code>{{ pod_name }}</code></span>
   </footer>
 
   <script src="/static/chart.umd.min.js"></script>

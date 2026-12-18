@@ -120,7 +120,15 @@ Open these **3 tabs** in your browser:
 ### What to Show the TA
 - **Terminal:** `producer_progress` (`rows_sent` growing) and `batch_flushed` (`rows: ~6000` every 30s with per-partition `lag`).
 - **Kibana (`http://localhost:5601`):** Click **Refresh** — **Ingest Throughput (Rows Flushed)** shows continuous 30s bars from live Kafka ingestion.
-- **Dashboard (`http://127.0.0.1:8088`):** After refreshing the page, **`data_commit_id` in the footer has changed** and the **trip counts in all 3 Chart.js charts increased** because newly streamed Kafka batches were ingested and merged into `main`.
+- **Dashboard (`http://127.0.0.1:8088`):** After refreshing the page, **`data_commit_id` in the footer has changed** and the **trip counts in all Chart.js charts increased** because newly streamed Kafka batches were ingested and merged into `main`.
+
+### In the DataBranch UI (`http://127.0.0.1:8088`) — What to Do & What to Show
+1. Stay on **Tab `1. Streaming & Analytics`** and ensure **Auto-Refresh** in the top bar is set to **`5s`** (or click **Refresh Now** after the ETL job completes).
+2. **What to show:**
+   - The **Top Header Pills** display `mode: lakeFS live`, the serving `pod:` name, active `image_tag`, and current `main commit`.
+   - The **4 KPI Cards** (*Total Curated Trips*, *Total Revenue*, *Average Fare / Trip*, *Quality Gate Status: PASSED*) update automatically with `raw | clean | rejected` counts from `curated/_quality/metrics.json`.
+   - All **4 Chart.js visualizations** (*Hourly Trips Volume*, *Revenue by Payment Type*, *Trip Distance Bins*, and *Hourly Avg Fare & Avg Distance*) update live once the ETL branch merges into `main`.
+3. Switch briefly to **Tab `4. ELK Log & Event Stream`**, click **`ingest_worker`** (and then **`etl`**) filter chips, and show live `batch_flushed` and `etl_finished` structured events streaming inside the UI.
 
 ---
 
@@ -145,12 +153,19 @@ Open these **3 tabs** in your browser:
 1. Open **`databranch-main`** in Jenkins — point out the new build triggered **automatically by the GitHub webhook** (check the build cause: `Started by GitHub push`).
 2. Open **Console Output** as the pipeline progresses and highlight each stage:
    - **`Checkout`:** Checks out the exact new commit SHA and emits `pipeline_started` to Logstash.
-   - **`Unit tests`:** Show `ruff check .` (`All checks passed!`) and `pytest services` (`30 passed`).
+   - **`Unit tests`:** Show `ruff check .` (`All checks passed!`) and `pytest services` (`32 passed`).
    - **`Integration tests`:** Show `docker compose -f docker-compose.test.yml up -d --wait` spinning up real Kafka, MinIO, and lakeFS containers, running `pytest tests/integration` (`3 passed`: end-to-end streaming pipeline + bad-data & bad-code gate failures), and tearing down cleanly.
    - **`Build images` & `Push to Docker Hub`:** Builds all 4 service images tagged with the 7-char Git SHA (`$IMAGE_TAG`), fetches Docker Hub credentials securely from HashiCorp Vault (`withVault`), and pushes.
    - **`Deploy`:** Runs `ansible-playbook -i ansible/inventory/hosts.yml ansible/deploy.yml` (fetches MinIO & lakeFS secrets from Vault via `community.hashi_vault`, deploys 2-replica `dashboard` with `RollingUpdate`).
    - **`Smoke test`:** Runs `scripts/smoke_test.sh`, confirming `/health` is `200` and `/version` reports the new `image_tag`.
    - **`Promote data`:** Runs `scripts/run_etl_job.sh` on a new lakeFS branch, passes all gate checks, and merges atomically into `main`.
+
+### In the DataBranch UI (`http://127.0.0.1:8088`) — What to Do & What to Show
+1. After Jenkins finishes `Deploy` & `Smoke test`, refresh **`http://127.0.0.1:8088`** (`F5`).
+2. **What to show:**
+   - The **Top Header Title** immediately displays the new `APP_TITLE` (`DataBranch Live Analytics (Demo)`), and the header & footer `git_sha` / `image_tag` / `built_at` match the pushed Git commit.
+   - Switch to **Tab `2. lakeFS Branches & Quality Gate`** and click **Reload Branches** to show the newly created `etl-run-*` branch from Jenkins' `Promote data` stage with `PASSED` status.
+   - Switch to **Tab `4. ELK Log & Event Stream`**, click the **`jenkins`** filter chip, and point out the `pipeline_started`, `deploy_done`, and `pipeline_finished` events logged by the CI/CD run.
 
 ---
 
@@ -175,6 +190,15 @@ Then refresh the Dashboard in your browser (`http://127.0.0.1:8088`).
   ```
 - **Dashboard (`http://127.0.0.1:8088`):** Refresh shows the new header (`DataBranch Live Analytics (Demo)`), new `git_sha`, and new 7-char `image_tag` matching the commit you pushed.
 
+### In the DataBranch UI (`http://127.0.0.1:8088`) — What to Do & What to Show
+1. **Before** running `./scripts/verify_zero_downtime.sh` in the terminal, open **Tab `3. Cluster, KEDA HPA & Rollout`** in the DataBranch UI.
+2. Under **Live Zero-Downtime Rollout Monitor (`/api/probe`)**, click **`Start Live Probe`** (and confirm **Auto-Refresh** is `5s`).
+3. Now run `./scripts/verify_zero_downtime.sh` in the terminal.
+4. **What to show:**
+   - Watch the browser's **Total Probes** counter climb every `500ms` while **Failed Requests** remains strictly **`0`** (green), with the **HTTP 200 Latency (ms)** Chart.js sparkline staying steady.
+   - Point out `[REPLICA SWITCH]` entries in the **Probe Log** and **Pods Observed: `2`** as Kubernetes rotates the 2 `dashboard` pods (`RollingUpdate maxUnavailable: 0, maxSurge: 1`).
+   - Click **`Stop`** once the rollout completes, and refresh (`F5`) to confirm the updated header and `image_tag`.
+
 ---
 
 ## Stage 4: KEDA Autoscaling Under Burst Load (`~3 min`)
@@ -191,6 +215,14 @@ Then refresh the Dashboard in your browser (`http://127.0.0.1:8088`).
   - `producer-config` ConfigMap patched to `5000` rows/sec (hot-reloaded by `producer` within 5s).
   - `kubectl get hpa` shows lag crossing `5k` (`7892/5k`, `15k/5k`) and `ingest-worker` scaling `1 → 2 → 5` replicas.
   - Once the rate returns to `200` rows/sec, `ingest-worker` drains lag and scales back down `5 → 2 → 1` (`Load test complete (peak replicas seen: 5).`).
+
+### In the DataBranch UI (`http://127.0.0.1:8088`) — What to Do & What to Show
+1. Keep **Tab `3. Cluster, KEDA HPA & Rollout`** open with **Auto-Refresh = `5s`** while running `./scripts/loadtest.sh 5000 120`.
+2. **What to show:**
+   - **Platform Services Health** pills at the top (`lakefs: healthy`, `minio: healthy`, `elasticsearch: healthy`, `vault: healthy`).
+   - **Producer Rate (ConfigMap Hot-Reload)** card flips from `200 rows/s` to **`5,000 rows/s`** with zero restarts on the `producer` pod.
+   - **KEDA Kafka Lag HPA** progress bar fills past the `5,000` threshold (`7,892 / 5,000`, `15,000 / 5,000`) and turns amber.
+   - **Ingest Worker Replicas (`1–5`)** visual meter lights up from **`1 / 5` → `2 / 5` → `5 / 5`** and the **Kubernetes Pods (`databranch`)** table lists all 5 `ingest-worker-*` pods `Running`, then scales back down to `1 / 5` after the burst ends.
 
 ---
 
@@ -223,6 +255,16 @@ Injects `> 10%` synthetic corrupt rows (`trip_distance = -5.0`, `fare_amount = -
 ./scripts/cleanup_branches.sh --prefix demo-
 ```
 
+### In the DataBranch UI (`http://127.0.0.1:8088`) — What to Do & What to Show *(Run BEFORE `cleanup_branches.sh`!)*
+1. After running `demo_bad_commit.sh` and `demo_bad_data.sh` (before cleaning up the `demo-*` branches), open **Tab `2. lakeFS Branches & Quality Gate`** and click **`Reload Branches`**.
+2. **What to show on the Branch Table & Production Lock Banner:**
+   - The **Production Branch Protection** banner shows `main`'s commit ID stayed **completely unchanged**.
+   - Both `demo-bad-commit-*` and `demo-bad-data-*` appear in the **lakeFS Branches & Gate Status** table with red **`FAILED`** badges and their exact `Failed Rules` (`min_fare_amount` and `max_rejected_ratio`).
+3. Click **`Inspect`** on the `demo-bad-commit-*` row (and then on the `demo-bad-data-*` row):
+   - Show the **Quality Gate Evaluation** table below failing `min_fare_amount` (`-700.0` vs threshold `0`) for bad code, and failing `max_rejected_ratio` (`~0.153` vs threshold `0.05`) for bad data.
+   - Point out the **Rejected Rows Breakdown by Reason** bar chart (`negative_fare`, `bad_distance`, `bad_time_order`) updating for that isolated branch.
+   - Switch back to **`main`** via the **Inspect Branch** dropdown (or click `Inspect` on `main`) to show production analytics remain clean and `PASSED`, then run `./scripts/cleanup_branches.sh --prefix demo-`.
+
 ---
 
 ## Stage 6: Unified Observability in Kibana (`~1 min`)
@@ -236,3 +278,8 @@ Injects `> 10%` synthetic corrupt rows (`trip_distance = -5.0`, `fare_amount = -
 - **Quality Gate Pass vs Fail & Jenkins Pipeline Runs by Status:** Visual summary of passed/failed runs.
 - **lakeFS Branch Creations & Merges:** `branch_created` and `branch_merged` timeline.
 - **ETL Runs & Snapshot Provenance:** Table of `etl` events (`event`, `branch`, `image_tag`, `duration_s`, `rows_raw`, `rows_clean`).
+
+### In the DataBranch UI (`http://127.0.0.1:8088`) — What to Do & What to Show
+1. Open **Tab `4. ELK Log & Event Stream`** inside the DataBranch UI alongside Kibana.
+2. Click the **`All`**, **`ingest_worker`**, **`etl`**, and **`jenkins`** filter chips and test the Event dropdown (`batch_flushed`, `gate_result`, `deploy_done`).
+3. **What to show:** Live logs queried directly from Elasticsearch `databranch-logs-*` inside the application UI—confirming unified observability across streaming, ETL quality gates, and Jenkins CI/CD—complemented by Kibana (`http://localhost:5601`) for historical Lens time-series charts.

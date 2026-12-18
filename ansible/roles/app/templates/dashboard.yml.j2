@@ -23,6 +23,72 @@ stringData:
   LAKEFS_ACCESS_KEY: "{{ app_lakefs_secret.access_key }}"
   LAKEFS_SECRET_KEY: "{{ app_lakefs_secret.secret_key }}"
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dashboard-reader
+  namespace: "{{ namespace_app }}"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dashboard-reader
+  namespace: "{{ namespace_app }}"
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "configmaps"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dashboard-reader
+  namespace: "{{ namespace_app }}"
+subjects:
+  - kind: ServiceAccount
+    name: dashboard-reader
+    namespace: "{{ namespace_app }}"
+roleRef:
+  kind: Role
+  name: dashboard-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dashboard-preview-reader
+  namespace: "{{ namespace_preview }}"
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dashboard-preview-reader
+  namespace: "{{ namespace_preview }}"
+subjects:
+  - kind: ServiceAccount
+    name: dashboard-reader
+    namespace: "{{ namespace_app }}"
+roleRef:
+  kind: Role
+  name: dashboard-preview-reader
+  apiGroup: rbac.authorization.k8s.io
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -45,6 +111,7 @@ spec:
       labels:
         app: dashboard
     spec:
+      serviceAccountName: dashboard-reader
       containers:
         - name: dashboard
           image: "{{ dockerhub_user }}/databranch-dashboard:{{ image_tag }}"
@@ -59,6 +126,14 @@ spec:
               value: "http://lakefs.{{ namespace_platform }}.svc.cluster.local:8000"
             - name: LAKEFS_REPO
               value: "{{ lakefs_repo }}"
+            - name: ELASTICSEARCH_URL
+              value: "http://elasticsearch.{{ namespace_platform }}.svc.cluster.local:9200"
+            - name: VAULT_ADDR
+              value: "http://vault.{{ namespace_platform }}.svc.cluster.local:8200"
+            - name: K8S_NAMESPACE
+              value: "{{ namespace_app }}"
+            - name: K8S_PREVIEW_NAMESPACE
+              value: "{{ namespace_preview }}"
           envFrom:
             - secretRef:
                 name: databranch-secrets

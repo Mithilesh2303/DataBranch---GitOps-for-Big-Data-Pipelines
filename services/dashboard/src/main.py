@@ -1,4 +1,4 @@
-"""FastAPI dashboard application for DataBranch."""
+"""FastAPI dashboard application for DataBranchv2."""
 
 from __future__ import annotations
 

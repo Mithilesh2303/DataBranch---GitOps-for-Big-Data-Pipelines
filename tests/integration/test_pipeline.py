@@ -93,10 +93,10 @@ def test_streaming_pipeline_end_to_end(test_settings: Settings) -> None:
     assert commit_id
     assert commit_id != "n/a"
 
-    assert dashboard_data.get_data_commit_id(test_settings) == commit_id
-    hourly = dashboard_data.get_hourly_trips(test_settings)
-    revenue = dashboard_data.get_revenue_by_payment_type(test_settings)
-    bins = dashboard_data.get_trip_distance_bins(test_settings)
+    assert dashboard_data.get_data_commit_id(settings=test_settings) == commit_id
+    hourly = dashboard_data.get_hourly_trips(settings=test_settings)
+    revenue = dashboard_data.get_revenue_by_payment_type(settings=test_settings)
+    bins = dashboard_data.get_trip_distance_bins(settings=test_settings)
     assert len(hourly) > 0
     assert len(revenue) > 0
     assert len(bins) == 5
